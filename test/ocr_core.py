@@ -282,17 +282,55 @@ class OcrEngine:
         # 兼容 v1 风格返回 (result, elapse)
         if isinstance(out, (tuple, list)) and len(out) == 2 and isinstance(out[0], list):
             return OcrEngine._parse_v1(out[0])
+
+        # 个别版本直接返回 JSON 化的 [{...txt..., ...box..., ...score...}] 条目
+        if isinstance(out, (list, tuple)):
+            if not out:
+                return [], None
+            if all(isinstance(x, dict) for x in out):
+                lines: List[TextLine] = []
+                for ent in out:
+                    try:
+                        box = ent.get("box") or ent.get("bbox") or ent.get("polygon")
+                        if box is None:
+                            continue
+                        txt = ent.get("txt") or ent.get("text") or ""
+                        lines.append(
+                            TextLine(
+                                text=str(txt),
+                                score=float(ent.get("score") or 0.0),
+                                bbox=np.asarray(box, dtype=np.float32).tolist(),
+                                source="rapidocr-json",
+                            )
+                        )
+                    except Exception:  # noqa: BLE001
+                        continue
+                return lines, None
+
+        # 标准 RapidOCROutput（rapidocr v2/v3）：对象含 boxes/txts/scores 字段
+        obj = None if isinstance(out, (list, tuple, str)) else out
         boxes = None
-        if not isinstance(out, (list, tuple)) and not isinstance(out, str):
+        if obj is not None:
             for attr in ("boxes", "det_boxes"):
-                v = getattr(out, attr, None)
+                v = getattr(obj, attr, None)
                 if v is not None:
                     boxes = v
                     break
+
+        # 空结果（未检出任何文本）属正常：rapidocr 3.x 会返回 boxes=None 的空对象，
+        # 直接当作“无识别结果”处理，而不是抛异常导致整张图失败。
+        if obj is not None and boxes is None:
+            logger.info("rapidocr 未检出文本（输出对象类型=%s）", type(obj).__name__)
+            return [], None
+
         if boxes is None:
-            raise OcrError("rapidocr 返回结果无法解析（请检查版本兼容性）")
-        txts = list(getattr(out, "txts", None) or [])
-        scores = list(getattr(out, "scores", None) or [])
+            raise OcrError(
+                f"rapidocr 返回结果无法解析：类型={type(out).__name__}，"
+                f"内容预览={str(out)[:80]}（请检查 rapidocr 版本兼容性）"
+            )
+
+        txts = list(getattr(obj, "txts", None) or [])
+        scores = list(getattr(obj, "scores", None) or [])
         lines: List[TextLine] = []
         for i, box in enumerate(boxes):
             try:
@@ -304,7 +342,7 @@ class OcrEngine:
                 continue
         layout = None
         for attr in ("layout", "layouts", "layout_result"):
-            v = getattr(out, attr, None)
+            v = getattr(obj, attr, None)
             if v is not None:
                 layout = OcrEngine._norm_layout(v)
                 break

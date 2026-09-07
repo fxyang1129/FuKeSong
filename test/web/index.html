@@ -717,7 +717,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
             <h3>服务地址</h3>
             <div class="field">
               <label for="p-base">OCR 后端 Base URL</label>
-              <input class="text-input" type="text" id="p-base" placeholder="http://127.0.0.1:8000" spellcheck="false">
+              <input class="text-input" type="text" id="p-base" placeholder="留空 = 跟随当前网页地址（推荐）" spellcheck="false">
             </div>
             <button class="btn btn-accent btn-run" id="btn-run">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scan"/></svg>
@@ -874,7 +874,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
           <div class="body">
             <p>同步识别。上传 multipart 的 file 字段，一次性返回完整结果。前端最常用。</p>
             <details class="example"><summary>curl 示例</summary>
-              <pre>curl -X POST http://127.0.0.1:8000/api/v1/ocr \
+              <pre>curl -X POST http://<你的服务器>:8000/api/v1/ocr \
   -F "file=@sample.png" \
   -F 'params={"enhance_mode":"auto"}'</pre>
             </details>
@@ -885,7 +885,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
           <div class="body">
             <p>先创建任务，立即返回 job_id，再轮询下面两个接口拿进度与结果，适合大图、批量、高并发。</p>
             <details class="example"><summary>curl 示例</summary>
-              <pre>curl -X POST http://127.0.0.1:8000/api/v1/ocr/async \
+              <pre>curl -X POST http://<你的服务器>:8000/api/v1/ocr/async \
   -F "file=@sample.png"
 # -> {"data": {"job_id": "...", "poll_url": "/api/v1/ocr/jobs/..."}}</pre>
             </details>
@@ -958,8 +958,10 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   const fmtBytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(2) + " MB";
   const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
+  const savedBase = (localStorage.getItem("adocr.base") || "").trim().replace(/\/+$/, "");
+  // 旧版本把后端地址写死为 127.0.0.1，远程访问时会导致“离线”；统一回退为同源。
   const state = {
-    base: (localStorage.getItem("adocr.base") || "http://127.0.0.1:8000").replace(/\/+$/, ""),
+    base: savedBase && savedBase !== "http://127.0.0.1:8000" ? savedBase : "",
     theme: localStorage.getItem("adocr.theme") || "auto",
     files: [],      // { file, name, size }
     results: [],    // { file, name, status, result, error, elapsedMs }
@@ -970,6 +972,9 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     cancelFn: null,
     _ctrl: null,
   };
+
+  const API_URL = (p) => (state.base ? state.base + p : p);
+
 
   /* ============ 主题 ============ */
   const html = document.documentElement;
@@ -1005,7 +1010,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   async function ping() {
     const pill = $("#svc-pill");
     try {
-      const res = await fetch(state.base + "/api/v1/health", { signal: AbortSignal.timeout(3500) });
+      const res = await fetch(API_URL("/api/v1/health"), { signal: AbortSignal.timeout(3500) });
       if (!res.ok) throw 0;
       const j = await res.json();
       const d = j.data || {};
@@ -1015,14 +1020,15 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
         ? `服务在线 · ${d.running ?? 0} 运行 / ${d.queued ?? 0} 排队`
         : `服务异常：${(d.detail || "?")}`.slice(0, 40);
     } catch (e) {
-      const checked = $("#p-base").value.trim();
+      const checked = $("#p-base").value.trim() || location.origin || "当前页面";
       pill.classList.remove("on");
       pill.classList.add("off");
       $("#svc-lbl").textContent = checked ? `离线 · 检查 ${checked} 是否已启动` : "服务离线";
     }
   }
   $("#p-base").addEventListener("change", e => {
-    state.base = e.target.value.trim().replace(/\/+$/, "") || "http://127.0.0.1:8000";
+    state.base = e.target.value.trim().replace(/\/+$/, ""); // 留空 = 跟随当前网页地址（同源）
+    if (state.base === "http://127.0.0.1:8000") state.base = ""; // 兼容旧保存值
     localStorage.setItem("adocr.base", state.base);
     $("#p-base").value = state.base;
     ping();
@@ -1267,7 +1273,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     const ctrl = new AbortController();
     state._ctrl = ctrl;
     try {
-      const res = await fetch(state.base + "/api/v1/ocr", { method: "POST", body: buildForm(state.files[i]), signal: ctrl.signal });
+      const res = await fetch(API_URL("/api/v1/ocr"), { method: "POST", body: buildForm(state.files[i]), signal: ctrl.signal });
       const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
       if (body.code !== 0) { r0.status = "failed"; r0.error = body.message || `HTTP ${res.status}`; }
       else { r0.status = "done"; r0.result = body.data; r0.elapsedMs = body.data.stats && body.data.stats.elapsed_ms; }
@@ -1290,14 +1296,14 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   /* ---- 异步：任务创建 + 轮询 ---- */
   async function createJob(entry) {
-    const res = await fetch(state.base + "/api/v1/ocr/async", { method: "POST", body: buildForm(entry) });
+    const res = await fetch(API_URL("/api/v1/ocr/async"), { method: "POST", body: buildForm(entry) });
     const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
     if (body.code !== 0) { entry.status && (entry.status = "failed"); entry.error = body.message || `HTTP ${res.status}`; return null; }
     return (body.data || {}).job_id;
   }
 
   async function pollJob(entry, showProgress) {
-    const r = await fetch(`${state.base}/api/v1/ocr/jobs/${entry.jobId}`);
+    const r = await fetch(API_URL(`/api/v1/ocr/jobs/${entry.jobId}`));
     const j = await r.json();
     const d = j.data || {};
     const ri = entry.idx;
