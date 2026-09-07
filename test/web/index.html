@@ -218,7 +218,21 @@ input, select{ font:inherit; color:inherit; }
   display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
   gap:14px; margin-bottom:20px;
 }
-.wb-head h2{ font-size:20px; margin:0; font-weight:700; letter-spacing:-.01em; }
+.stage{
+  position:relative; border:1px solid var(--line); border-radius:16px;
+  background:color-mix(in srgb, var(--surface) 86%, var(--accent-soft));
+  box-shadow:var(--shadow-2); padding:20px 22px 26px;
+}
+.stage::before{
+  content:""; position:absolute; left:0; top:0; bottom:0; width:4px;
+  background:var(--accent);
+}
+.wb-head h2{ font-size:23px; margin:0; font-weight:800; letter-spacing:-.015em;
+  display:flex; align-items:center; gap:11px; }
+.wb-head h2::before{ content:""; width:7px; height:24px; border-radius:4px;
+  background:var(--accent); flex:none; }
+.wb-sub{ margin:7px 0 0; padding-left:18px; color:var(--ink-2); font-size:13px;
+  line-height:1.6; max-width:60ch; }
 .wb-tools{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .seg{
   display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden;
@@ -291,6 +305,22 @@ input, select{ font:inherit; color:inherit; }
 .text-input:focus{ outline:2px solid var(--accent); outline-offset:1px; border-color:transparent; }
 
 /* 进度 */
+.btn-run{
+  width:100%; min-height:48px; margin-top:4px; padding:12px 18px;
+  border-radius:12px; font-size:16px; font-weight:700; letter-spacing:.02em;
+  position:relative; overflow:hidden;
+  box-shadow:0 14px 30px -14px color-mix(in srgb, var(--accent) 72%, transparent);
+}
+.btn-run svg{ width:18px; height:18px; }
+.btn-run .btn-go{ margin-left:auto; opacity:.9; }
+.btn-run::after{
+  content:""; position:absolute; top:0; bottom:0; left:-45%; width:45%;
+  background:linear-gradient(105deg, transparent, rgba(255,255,255,.5), transparent);
+  transform:skewX(-18deg); pointer-events:none; transition:left .55s var(--ease);
+}
+.btn-run:hover::after, .btn-run:focus-visible::after, .btn-run.attn::after{ left:120%; }
+.run-caption{ margin:13px 2px 0; font-size:12px; color:var(--ink-3); text-align:center;
+  font-family:var(--mono); letter-spacing:.01em; }
 .runbar{ display:none; align-items:center; gap:12px; }
 .runbar.show{ display:flex; }
 .rail{ flex:1; height:6px; border-radius:999px; background:var(--surface-2);
@@ -513,6 +543,8 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 }
 @media (max-width: 640px){
   .container{ padding:0 18px; }
+  .stage{ padding:16px 14px 20px; }
+  .stage::before{ display:none; }
   .hero{ padding-top:60px; }
   .metrics{ grid-template-columns:1fr 1fr; }
   .metric:nth-child(3){ border-left:0; border-top:1px solid var(--line); }
@@ -593,9 +625,12 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   <!-- ================= 工作台 ================= -->
   <section id="workbench" class="sec" style="padding-top:36px">
-    <div class="container">
+    <div class="container stage">
       <div class="wb-head">
-        <h2>识别工作台</h2>
+        <div>
+          <h2>识别工作台</h2>
+          <p class="wb-sub">上传广告图 → 一键识别。支持拖拽、粘贴，以及同步 / 异步两种模式。</p>
+        </div>
         <div class="wb-tools">
           <div class="seg" role="group" aria-label="请求模式">
             <button id="mode-sync" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bolt"/></svg>同步</button>
@@ -663,10 +698,12 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
               <label for="p-base">OCR 后端 Base URL</label>
               <input class="text-input" type="text" id="p-base" placeholder="http://127.0.0.1:8000" spellcheck="false">
             </div>
-            <button class="btn btn-primary" id="btn-run" style="width:100%">
+            <button class="btn btn-accent btn-run" id="btn-run">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scan"/></svg>
-              识别图片
+              <span class="btn-label">识别图片</span>
+              <svg class="btn-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow-r"/></svg>
             </button>
+            <p class="run-caption">单击即可识别 · 也可按 Ctrl/Cmd + Enter 快捷触发</p>
             <div class="runbar" id="runbar">
               <div class="rail" id="rail"><div class="fill" id="fill"></div></div>
               <span class="run-hint" id="run-hint"></span>
@@ -1153,6 +1190,14 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   $("#btn-run").addEventListener("click", startRun);
   $("#btn-cancel").addEventListener("click", () => { if (state.cancel) state.cancel(); toast("任务已取消", ""); });
+  /* 快捷键：Ctrl/Cmd + Enter 直接触发识别 */
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); startRun(); }
+  });
+  /* 首次进入页面时给主按钮一次扫光（吸引注意，仅一次） */
+  const runBtn = $("#btn-run");
+  setTimeout(() => runBtn.classList.add("attn"), 700);
+  setTimeout(() => runBtn.classList.remove("attn"), 3400);
 
   /* ============ 渲染结果 ============ */
   function renderResult(data) {
