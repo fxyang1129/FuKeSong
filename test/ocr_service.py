@@ -19,12 +19,14 @@ import sys
 import threading
 import time
 import uuid
+from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from ocr_core import (
     OcrBackendMissing,
@@ -403,6 +405,15 @@ def job_status(job_id: str) -> JSONResponse:
     if job is None:
         return _resp(40401, "任务不存在或已过期", status_code=404)
     return _resp(0, "ok", job)
+
+
+# ---- 前端静态页面（test/web，与后端同源提供，公网隧道可直接打开） ----
+_WEB_DIR = Path(__file__).resolve().parent / "web"
+if _WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_WEB_DIR), html=True), name="web")
+    logger.info("前端页面已挂载: %s （访问 / 即可打开识别页面）", _WEB_DIR)
+else:
+    logger.warning("未找到前端目录 %s，仅提供 API", _WEB_DIR)
 
 
 def main() -> None:
