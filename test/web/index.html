@@ -6,6 +6,9 @@
 <title>AdOCR · 广告图文字识别控制台</title>
 <meta name="description" content="中英文广告图片 OCR 控制台：版面分析、艺术字增强、结构化 JSON 输出，本地后端驱动。">
 <meta name="theme-color" content="#F5F6F4">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <style>
 /* ============================================================
    AdOCR Console — 单文件页面
@@ -87,7 +90,12 @@ input, select{ font:inherit; color:inherit; }
     repeating-linear-gradient(to right, rgba(120,128,124,.045) 0 1px, transparent 1px 88px),
     repeating-linear-gradient(to bottom, rgba(120,128,124,.045) 0 1px, transparent 1px 88px);
 }
-[data-theme="dark"] .bg-grid,
+[data-theme="dark"] .bg-grid{
+  background:
+    linear-gradient(to bottom, transparent 0, transparent 70%, var(--bg) 100%),
+    repeating-linear-gradient(to bottom, rgba(255,255,255,.022) 0 1px, transparent 1px 88px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 88px);
+}
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) .bg-grid{
     background:
@@ -239,6 +247,7 @@ input, select{ font:inherit; color:inherit; }
 
 /* 上传区 */
 .dropzone{
+  display:block;
   border:1.5px dashed var(--line-2); border-radius:var(--radius);
   padding:30px 16px; text-align:center; cursor:pointer;
   transition:border-color .2s var(--ease), background-color .2s var(--ease);
@@ -319,8 +328,10 @@ input, select{ font:inherit; color:inherit; }
   background:var(--surface-2); display:flex; align-items:center; justify-content:center;
   min-height:260px;
 }
-.canvas-wrap img{ width:100%; height:auto; display:block; }
-.canvas-wrap svg{ position:absolute; inset:0; width:100%; height:100%; }
+.canvas-wrap img{ width:100%; height:auto; display:none; }
+.canvas-wrap.has-image img{ display:block; }
+.canvas-wrap svg{ position:absolute; inset:0; width:100%; height:100%; display:none; }
+.canvas-wrap.has-result svg{ display:block; }
 .overlay-box{ fill:color-mix(in srgb, var(--accent) 12%, transparent); stroke:var(--accent);
   stroke-width:1.5; }
 .overlay-box.hot{ fill:color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -340,7 +351,8 @@ input, select{ font:inherit; color:inherit; }
   font-size:12.5px; line-height:1.7;
   position:relative;
 }
-[data-theme="dark"] .code-out, @media (prefers-color-scheme: dark){
+[data-theme="dark"] .code-out{ background:#07080A; color:#D8DBD4; }
+@media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) .code-out{ background:#07080A; color:#D8DBD4; }
 }
 .code-out pre{ margin:0; padding:16px 18px; tab-size:2; }
@@ -597,12 +609,12 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
           <div class="card">
             <h3>图片上传</h3>
             <p class="card-desc">png · jpg · jpeg · webp · bmp · tiff，单文件 ≤ 15MB</p>
-            <div class="dropzone" id="dz" role="button" tabindex="0" aria-label="上传或拖拽图片">
+            <label class="dropzone" id="dz" for="file-input" tabindex="0" aria-label="上传或拖拽图片">
               <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-upload"/></svg></div>
               <div class="dz-main">拖拽图片到此处，或点击选择</div>
-              <div class="dz-sub">支持中文文件名</div>
-            </div>
-            <input type="file" id="file-input" accept=".png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*" hidden>
+              <div class="dz-sub">支持中文文件名 · 也可 Ctrl+V 粘贴</div>
+            </label>
+            <input type="file" id="file-input" name="file" hidden>
             <div class="filebar" id="filebar">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-deep)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-image"/></svg>
               <span class="fname" id="fname"></span><span class="fmeta" id="fmeta"></span>
@@ -850,7 +862,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   <footer>
     <div class="container foot-inner">
-      <div>AdOCR · 服务端 <code>ocr_core.py + ocr_service.py</code> · rapidocr / onnxruntime</div>
+      <div>AdOCR · 服务端 <code>ocr_core.py + ocr_service.py</code> · rapidocr / onnxruntime · 页面 v1.7</div>
       <nav class="foot-links">
         <a href="#top">返回顶部</a>
         <a href="#workbench">工作台</a>
@@ -956,29 +968,76 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   /* ============ 上传 ============ */
   const dz = $("#dz"), fi = $("#file-input");
-  dz.addEventListener("click", () => fi.click());
-  dz.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); fi.click(); } });
+  /* 点击由 <label for="file-input"> 原生触发（不依赖脚本，最稳） */
   dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
   dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
   dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); setFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
+  /* 兜底：在页面任意位置 Ctrl+V 粘贴图片文件/截图 */
+  document.addEventListener("paste", e => {
+    const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0];
+    if (f) setFile(f);
+  });
   fi.addEventListener("change", () => setFile(fi.files[0]));
   $("#clear-file").addEventListener("click", () => setFile(null));
   const img = $("#preview");
+  const FILE_EXTS = ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
+  const MAX_FILE_MB = 15;
+  let previewUrl = null;
+
+  function validateFile(f) {
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (!FILE_EXTS.includes(ext)) {
+      toast(`不支持的格式 .${ext}，请选择 png/jpg/jpeg/webp/bmp/tif/tiff`, "err");
+      return false;
+    }
+    if (f.size <= 0) { toast("文件内容为空", "err"); return false; }
+    if (f.size > MAX_FILE_MB * 1024 * 1024) {
+      toast(`图片超过 ${MAX_FILE_MB}MB 上限`, "err");
+      return false;
+    }
+    return true;
+  }
+
+  /* 清空上一次识别结果：检测框、区块列表、正文、JSON、统计全部重置 */
+  function clearResult() {
+    state.result = null;
+    const wrap = $("#canvas-wrap");
+    wrap.classList.remove("has-result");
+    $("#overlay").innerHTML = "";
+    $("#block-list").innerHTML = "";
+    $("#result-meta").textContent = "";
+    $("#text-out").textContent = "等待识别…";
+    $("#pre-json").textContent = "// 识别完成后填充";
+    $("#stat-grid").innerHTML = "";
+    $("#step-mini-block").innerHTML = "";
+    $("#empty-hint").querySelector("b").textContent = "还没有识别结果";
+  }
+
   function setFile(f) {
-    state.file = f || null;
     fi.value = "";
+    /* 任务进行中时先取消，避免旧结果回落 */
+    if (f && !validateFile(f)) return;
+    if (state.running && state.cancel) state.cancel();
+    clearResult();
     if (!f) {
+      state.file = null;
       $("#filebar").classList.remove("show");
-      $("#canvas-wrap").querySelector(".empty-hint").style.display = "";
+      $("#canvas-wrap").classList.remove("has-image");
       img.removeAttribute("src");
+      $("#empty-hint").style.display = "";
+      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
       return;
     }
+    state.file = f;
+    clearResult();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(f);
+    img.src = previewUrl;
+    $("#canvas-wrap").classList.add("has-image");
     $("#fname").textContent = f.name;
     $("#fmeta").textContent = fmtBytes(f.size);
     $("#filebar").classList.add("show");
-    $("#canvas-wrap").querySelector(".empty-hint").style.display = "none";
-    const url = URL.createObjectURL(f);
-    img.src = url;
+    $("#empty-hint").style.display = "none";
   }
 
   /* ============ 模式切换 ============ */
@@ -1164,6 +1223,8 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     const wrap = $("#canvas-wrap"), ovr = $("#overlay");
     const empty = $("#empty-hint");
     const blocks = data.blocks || [];
+    wrap.classList.toggle("has-result", blocks.length > 0);
+    empty.querySelector("b").textContent = blocks.length ? "还没有识别结果" : "未识别到文字";
     empty.style.display = blocks.length ? "none" : "";
     const W = data.image.width, H = data.image.height;
     ovr.setAttribute("viewBox", `0 0 ${W} ${H}`);
