@@ -281,6 +281,25 @@ input, select{ font:inherit; color:inherit; }
 .filebar .fmeta{ font-family:var(--mono); font-size:11.5px; color:var(--ink-3); flex:none; }
 .filebar .clear{ border:0; background:transparent; color:var(--ink-3); padding:4px; border-radius:6px; }
 .filebar .clear:hover{ color:var(--danger); background:var(--danger-soft, #f7dddc); }
+.file-pills{ display:none; margin-top:10px; }
+.file-pills:not([hidden]){ display:flex; flex-wrap:wrap; gap:6px; }
+.file-pill{
+  font-family:var(--mono); font-size:11.5px; color:var(--ink-2);
+  border:1px solid var(--line-2); border-radius:999px; background:var(--surface);
+  padding:4px 10px; cursor:pointer; max-width:180px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; transition:border-color .15s var(--ease), color .15s var(--ease);
+}
+.file-pill:hover{ border-color:var(--ink-3); color:var(--ink); }
+.file-pill.active{ border-color:var(--accent); color:var(--accent-deep); background:var(--accent-soft); }
+
+.batch-bar{ display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin-top:12px; padding:8px 10px 8px 14px; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface-2); }
+.batch-bar[hidden]{ display:none; }
+.bb-count{ font-size:12.5px; color:var(--ink-2); }
+.bb-count b{ color:var(--accent-deep); font-weight:600; font-family:var(--mono); }
+.bb-nav{ display:flex; align-items:center; gap:8px; }
+.bb-pos{ font-family:var(--mono); font-size:12px; color:var(--ink-3); min-width:56px; text-align:center; }
 
 /* 参数 */
 .param{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; padding:10px 0; }
@@ -574,6 +593,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
     <symbol id="i-order" viewBox="0 0 24 24"><path d="M4 6.5h13"/><path d="M20.5 4l2 2.5-2 2.5M4 12h8"/><path d="M14 9.5l2 2.5-2 2.5M4 17.5h6"/><path d="M12 15l2 2.5-2 2.5"/></symbol>
     <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="m14 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow-l" viewBox="0 0 24 24"><path d="M20 12H4"/><path d="m10 6-6 6 6 6"/></symbol>
     <symbol id="i-json" viewBox="0 0 24 24"><path d="M9 3.5H7.5A2.5 2.5 0 0 0 5 6v3.6c0 .9-.9 1.4-1.5 2.4.6 1 1.5 1.5 1.5 2.4V18A2.5 2.5 0 0 0 7.5 20.5H9M15 3.5h1.5A2.5 2.5 0 0 1 19 6v3.6c0 .9.9 1.4 1.5 2.4-.6 1-1.5 1.5-1.5 2.4V18a2.5 2.5 0 0 1-2.5 2.5H15"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.8 17.7A1.9 1.9 0 0 0 4.5 20.5h15a1.9 1.9 0 0 0 1.7-2.8L13.7 4a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v4.5M12 16h.01"/></symbol>
     <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></symbol>
@@ -647,14 +667,15 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
             <label class="dropzone" id="dz" for="file-input" tabindex="0" aria-label="上传或拖拽图片">
               <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-upload"/></svg></div>
               <div class="dz-main">拖拽图片到此处，或点击选择</div>
-              <div class="dz-sub">支持中文文件名 · 也可 Ctrl+V 粘贴</div>
+              <div class="dz-sub">支持多选 / 拖拽 / Ctrl+V 粘贴，批量识别</div>
             </label>
-            <input type="file" id="file-input" name="file" hidden>
+            <input type="file" id="file-input" name="file" multiple hidden>
             <div class="filebar" id="filebar">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-deep)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-image"/></svg>
               <span class="fname" id="fname"></span><span class="fmeta" id="fmeta"></span>
               <button class="clear" id="clear-file" aria-label="移除文件"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-trash"/></svg></button>
             </div>
+            <div class="file-pills" id="file-pills" hidden></div>
           </div>
 
           <div class="card">
@@ -720,6 +741,18 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
               <div class="result-head">
                 <h3 style="margin:0">识别结果</h3>
                 <span class="sec-title-inline" id="result-meta"></span>
+              </div>
+              <div class="batch-bar" id="batch-bar" hidden>
+                <span class="bb-count" id="batch-count"></span>
+                <div class="bb-nav">
+                  <button class="icon-btn" id="batch-prev" aria-label="上一张" title="上一张">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow-l"/></svg>
+                  </button>
+                  <span class="bb-pos" id="batch-pos">1 / 1</span>
+                  <button class="icon-btn" id="batch-next" aria-label="下一张" title="下一张">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-arrow-r"/></svg>
+                  </button>
+                </div>
               </div>
               <div class="tabs" role="tablist" id="tabs">
                 <button class="tab active" data-tab="layout" role="tab"><span class="n">01</span> 版面标注</button>
@@ -914,23 +947,28 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   <span id="toast-txt"></span>
 </div>
 
+
 <script>
 (() => {
   "use strict";
   /* ============ 工具 ============ */
   const $  = (s, c = document) => c.querySelector(s);
   const $$ = (s, c = document) => [...c.querySelectorAll(s)];
-  const fmtMS = v => (v == null ? "—" : (v < 1000 ? Math.round(v) + " ms" : (v/1000).toFixed(2) + " s"));
-  const fmtBytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n/1024).toFixed(1) + " KB" : (n/1048576).toFixed(2) + " MB";
+  const fmtMS = v => (v == null ? "—" : (v < 1000 ? Math.round(v) + " ms" : (v / 1000).toFixed(2) + " s"));
+  const fmtBytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(2) + " MB";
+  const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
   const state = {
     base: (localStorage.getItem("adocr.base") || "http://127.0.0.1:8000").replace(/\/+$/, ""),
     theme: localStorage.getItem("adocr.theme") || "auto",
-    file: null,
+    files: [],      // { file, name, size }
+    results: [],    // { file, name, status, result, error, elapsedMs }
+    viewIdx: -1,
+    batchCursor: 0,
     running: false,
-    job: null,
-    result: null,
-    activeBlock: null,
+    stopped: false,
+    cancelFn: null,
+    _ctrl: null,
   };
 
   /* ============ 主题 ============ */
@@ -960,7 +998,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     t.classList.toggle("err", type === "err");
     t.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
   }
 
   /* ============ 服务状态 ============ */
@@ -993,7 +1031,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   ping();
   setInterval(() => { if (!document.hidden) ping(); }, 20000);
 
-  /* ============ 参数控件关联 ============ */
+  /* ============ 参数控件 ============ */
   const bindVal = (rangeId, outId) => {
     const r = $(rangeId);
     r.addEventListener("input", () => { $(outId).textContent = Number(r.value).toFixed(2); });
@@ -1003,20 +1041,9 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   $pVars.addEventListener("input", () => { $("#p-vars-val").textContent = $pVars.value; });
   $("#p-enhance").addEventListener("change", () => { if ($("#p-enhance").value === "always") toast("已开启 always 增强，识别时间会变长", ""); });
 
-  /* ============ 上传 ============ */
-  const dz = $("#dz"), fi = $("#file-input");
-  /* 点击由 <label for="file-input"> 原生触发（不依赖脚本，最稳） */
-  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
-  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
-  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); setFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
-  /* 兜底：在页面任意位置 Ctrl+V 粘贴图片文件/截图 */
-  document.addEventListener("paste", e => {
-    const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0];
-    if (f) setFile(f);
-  });
-  fi.addEventListener("change", () => setFile(fi.files[0]));
-  $("#clear-file").addEventListener("click", () => setFile(null));
-  const img = $("#preview");
+  /* ============ 上传与文件列表（批量） ============ */
+  const dz = $("#dz"), fi = $("#file-input"), imgEl = $("#preview");
+  const pillBox = $("#file-pills");
   const FILE_EXTS = ["png", "jpg", "jpeg", "webp", "bmp", "tif", "tiff"];
   const MAX_FILE_MB = 15;
   let previewUrl = null;
@@ -1024,20 +1051,91 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   function validateFile(f) {
     const ext = (f.name.split(".").pop() || "").toLowerCase();
     if (!FILE_EXTS.includes(ext)) {
-      toast(`不支持的格式 .${ext}，请选择 png/jpg/jpeg/webp/bmp/tif/tiff`, "err");
+      toast(`不支持的格式 .${ext}，已跳过（仅支持 png/jpg/jpeg/webp/bmp/tif/tiff）`, "err");
       return false;
     }
-    if (f.size <= 0) { toast("文件内容为空", "err"); return false; }
+    if (f.size <= 0) { toast(`文件为空：${f.name}`, "err"); return false; }
     if (f.size > MAX_FILE_MB * 1024 * 1024) {
-      toast(`图片超过 ${MAX_FILE_MB}MB 上限`, "err");
+      toast(`文件超过 ${MAX_FILE_MB}MB：${f.name}，已跳过`, "err");
       return false;
     }
     return true;
   }
 
-  /* 清空上一次识别结果：检测框、区块列表、正文、JSON、统计全部重置 */
+  /* 替换文件集合（重复选同一批会替换而不是追加） */
+  function acceptFiles(list) {
+    const arr = [...list].filter(f => f && validateFile(f));
+    fi.value = "";
+    if (!arr.length && list.length) return;
+    if (state.running && state.cancelFn) state.cancelFn();
+    state.stopped = false;
+    state.files = arr.map(f => ({ file: f, name: f.name, size: f.size }));
+    state.results = [];
+    state.viewIdx = -1;
+    clearResult();
+    renderUpload();
+  }
+
+  function renderUpload() {
+    const files = state.files;
+    const bar = $("#filebar");
+    const pills = $("#file-pills");
+    const wrap = $("#canvas-wrap");
+    if (!files.length) {
+      bar.classList.remove("show");
+      pills.hidden = true;
+      pills.innerHTML = "";
+      wrap.classList.remove("has-image");
+      imgEl.removeAttribute("src");
+      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+      $("#empty-hint").style.display = "";
+      return;
+    }
+    const first = files[0].file;
+    const total = files.reduce((s, x) => s + x.size, 0);
+    bar.classList.add("show");
+    $("#fname").textContent = files.length > 1 ? `${first.name} 等 ${files.length} 张` : first.name;
+    $("#fmeta").textContent = `共 ${files.length} 张 · ${fmtBytes(total)}`;
+    /* 预览：默认展示第一张 */
+    if (!previewUrl || !imgEl.src) setPreview(0);
+    /* 文件芯片列表 */
+    pills.innerHTML = "";
+    files.forEach((it, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "file-pill" + (state.viewIdx === i ? " active" : "");
+      b.title = it.name;
+      b.textContent = `${i + 1}. ${it.name}`;
+      b.addEventListener("click", () => {
+        state.viewIdx = i;
+        refreshPills();
+        if (state.results.length) showView(i);
+        else setPreview(i);
+      });
+      pills.appendChild(b);
+    });
+    pills.hidden = files.length < 2;
+  }
+
+  function refreshPills(activeIdx) {
+    if (activeIdx !== undefined) state.viewIdx = activeIdx;
+    $$("#file-pills .file-pill").forEach((el, i) => el.classList.toggle("active", i === state.viewIdx));
+  }
+
+  function setPreview(i) {
+    const it = state.files[i];
+    if (!it) return;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(it.file);
+    imgEl.src = previewUrl;
+    $("#canvas-wrap").classList.add("has-image");
+    $("#empty-hint").style.display = "none";
+  }
+
+  /* 清空上一次识别结果与状态 */
   function clearResult() {
-    state.result = null;
+    state.results = [];
+    state.viewIdx = state.files && state.files.length > 0 ? 0 : -1;
     const wrap = $("#canvas-wrap");
     wrap.classList.remove("has-result");
     $("#overlay").innerHTML = "";
@@ -1048,34 +1146,21 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     $("#stat-grid").innerHTML = "";
     $("#step-mini-block").innerHTML = "";
     $("#empty-hint").querySelector("b").textContent = "还没有识别结果";
+    $("#batch-bar").hidden = true;
   }
 
-  function setFile(f) {
-    fi.value = "";
-    /* 任务进行中时先取消，避免旧结果回落 */
-    if (f && !validateFile(f)) return;
-    if (state.running && state.cancel) state.cancel();
-    clearResult();
-    if (!f) {
-      state.file = null;
-      $("#filebar").classList.remove("show");
-      $("#canvas-wrap").classList.remove("has-image");
-      img.removeAttribute("src");
-      $("#empty-hint").style.display = "";
-      if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-      return;
-    }
-    state.file = f;
-    clearResult();
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = URL.createObjectURL(f);
-    img.src = previewUrl;
-    $("#canvas-wrap").classList.add("has-image");
-    $("#fname").textContent = f.name;
-    $("#fmeta").textContent = fmtBytes(f.size);
-    $("#filebar").classList.add("show");
-    $("#empty-hint").style.display = "none";
-  }
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => {
+    e.preventDefault(); dz.classList.remove("drag");
+    acceptFiles(e.dataTransfer ? e.dataTransfer.files : []);
+  });
+  fi.addEventListener("change", () => acceptFiles(fi.files));
+  document.addEventListener("paste", e => {
+    const f = e.clipboardData && e.clipboardData.files && e.clipboardData.files[0];
+    if (f) acceptFiles([f]);
+  });
+  $("#clear-file").addEventListener("click", () => { acceptFiles([]); });
 
   /* ============ 模式切换 ============ */
   let mode = "sync";
@@ -1097,7 +1182,7 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
 
   /* ============ 运行 ============ */
   const runbar = $("#runbar"), fill = $("#fill"), hint = $("#run-hint"), btnRun = $("#btn-run");
-  const STAGES = ["排队中…", "解码图片", "尺寸规整", "文字检测", "识别渲染", "版面分析", "拼装 JSON"];
+  const STAGES = ["等待响应…", "解码图片", "尺寸规整", "文字检测", "识别渲染", "版面分析", "拼装 JSON"];
   let stageTimer = null, pollTimer = null, tick = 0, t0 = 0;
 
   function buildParams() {
@@ -1109,42 +1194,65 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
       max_variants: Number($("#p-vars").value),
     });
   }
-  function buildForm() {
+  function buildForm(entry) {
     const fd = new FormData();
-    fd.append("file", state.file, state.file.name);
+    fd.append("file", entry.file, entry.name);
     fd.append("params", buildParams());
     return fd;
   }
 
   async function startRun() {
-    if (!state.file) { toast("请先上传一张图片", "err"); return; }
+    if (!state.files.length) { toast("请先上传至少一张图片", "err"); return; }
     if (state.running) { toast("已有任务进行中，请先取消", "err"); return; }
-    state.running = true; state.result = null;
+    state.running = true; state.stopped = false;
+    state.results = state.files.map(f => ({ ...f, status: "waiting", result: null, error: null, elapsedMs: null }));
+    state.batchCursor = 0;
+    $("#batch-bar").hidden = true;
     btnRun.disabled = true;
     runbar.classList.add("show");
     hint.textContent = "启动中…";
     setIndeterminate(true);
-    $( "#result-meta").textContent = "";
-    t0 = performance.now();
-    tick = 0;
-    stageTimer = setInterval(() => {
-      if (!state.running) return;
-      tick++;
-      hint.textContent = `${STAGES[tick % STAGES.length]} · ${((performance.now() - t0)/1000).toFixed(1)}s`;
-    }, 700);
+    t0 = performance.now(); tick = 0;
+
+    state.cancelFn = () => {
+      state.stopped = true;
+      if (state._ctrl) state._ctrl.abort("cancel");
+    };
+
+    /* 批量异步有真实进度提示，不再叠加阶段 ticker */
+    const useTicker = !(mode === "async" && state.files.length > 1);
+    if (useTicker) {
+      stageTimer = setInterval(() => {
+        if (!state.running) return;
+        tick++;
+        const sec = ((performance.now() - t0) / 1000).toFixed(1);
+        if (state.files.length > 1) {
+          hint.textContent = `第 ${(state.batchCursor ?? 0) + 1}/${state.files.length} 张 · ${sec}s`;
+        } else {
+          hint.textContent = `${STAGES[tick % STAGES.length]} · ${sec}s`;
+        }
+      }, 700);
+    }
+
     try {
-      if (mode === "async") await runAsync();
-      else await runSync();
+      if (state.files.length === 1) {
+        if (mode === "async") await runSingleAsync();
+        else await runSingleSync();
+      } else if (mode === "async") {
+        await runBatchAsync();
+      } else {
+        await runBatchSync();
+      }
     } catch (e) {
       toast(e && e.name === "AbortError" ? "任务已取消" : (e.message || "识别失败"), e && e.name === "AbortError" ? "" : "err");
-      setIndeterminate(false);
-      fill.style.width = "0%";
     } finally {
       clearInterval(stageTimer); stageTimer = null;
       clearTimeout(pollTimer); pollTimer = null;
       state.running = false;
       btnRun.disabled = false;
-      setTimeout(() => { if (!state.running) runbar.classList.remove("show"); }, 400);
+      setIndeterminate(false);
+      showResults();
+      setTimeout(() => { if (!state.running) runbar.classList.remove("show"); }, 320);
     }
   }
 
@@ -1153,124 +1261,179 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     if (!on) { $(".rail").classList.remove("indet"); fill.style.width = "0%"; }
   }
 
-  async function runSync() {
+  /* ---- 同步：单张 / 批量 ---- */
+  async function singleSyncInternal(i) {
+    const r0 = state.results[i];
     const ctrl = new AbortController();
-    state.cancel = () => ctrl.abort("cancel");
-    const res = await fetch(state.base + "/api/v1/ocr", {
-      method: "POST", body: buildForm(), signal: ctrl.signal,
-    });
-    const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
-    if (body.code !== 0) throw new Error(body.message || `HTTP ${res.status}`);
-    renderResult(body.data);
+    state._ctrl = ctrl;
+    try {
+      const res = await fetch(state.base + "/api/v1/ocr", { method: "POST", body: buildForm(state.files[i]), signal: ctrl.signal });
+      const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
+      if (body.code !== 0) { r0.status = "failed"; r0.error = body.message || `HTTP ${res.status}`; }
+      else { r0.status = "done"; r0.result = body.data; r0.elapsedMs = body.data.stats && body.data.stats.elapsed_ms; }
+    } catch (e) {
+      if (e && e.name === "AbortError") { r0.status = "failed"; r0.error = "取消"; }
+      else { r0.status = "failed"; r0.error = e.message || String(e); }
+    } finally { state._ctrl = null; }
   }
 
-  async function runAsync() {
-    let stopped = false;
-    state.cancel = () => { stopped = true; };
-    const res = await fetch(state.base + "/api/v1/ocr/async", { method: "POST", body: buildForm() });
-    const created = await res.json();
-    if (created.code !== 0) throw new Error(created.message || `HTTP ${res.status}`);
-    const jobId = (created.data || {}).job_id;
-    if (!jobId) throw new Error("后端未返回 job_id");
-    while (!stopped) {
-      await new Promise(r => { pollTimer = setTimeout(r, 700); });
-      const r = await fetch(`${state.base}/api/v1/ocr/jobs/${jobId}`);
-      const j = await r.json();
-      const d = j.data || {};
+  async function runSingleSync() { await singleSyncInternal(0); }
+
+  async function runBatchSync() {
+    for (let i = 0; i < state.files.length; i++) {
+      if (state.stopped) break;
+      state.batchCursor = i;
+      await singleSyncInternal(i);
+      updateBatchHint();
+    }
+  }
+
+  /* ---- 异步：任务创建 + 轮询 ---- */
+  async function createJob(entry) {
+    const res = await fetch(state.base + "/api/v1/ocr/async", { method: "POST", body: buildForm(entry) });
+    const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
+    if (body.code !== 0) { entry.status && (entry.status = "failed"); entry.error = body.message || `HTTP ${res.status}`; return null; }
+    return (body.data || {}).job_id;
+  }
+
+  async function pollJob(entry, showProgress) {
+    const r = await fetch(`${state.base}/api/v1/ocr/jobs/${entry.jobId}`);
+    const j = await r.json();
+    const d = j.data || {};
+    const ri = entry.idx;
+    if (showProgress) {
       setIndeterminate(false);
       fill.style.width = `${d.progress || 0}%`;
-      hint.textContent = `${Math.round(d.progress || 0)}% · ${d.stage || ""} ${d.message || ""}`.trim();
-      if (d.status === "done") { renderResult(d.result); return; }
-      if (d.status === "failed") throw new Error((d.message || "任务失败") + ((d.error && d.error.code) ? ` (${d.error.code})` : ""));
-      if (d.status === "queued" || d.status === "running") continue;
-      throw new Error("未知任务状态: " + d.status);
+      hint.textContent = `${Math.round(d.progress || 0)}% · ${d.stage || ""} ${(d.message || "").slice(0, 40)}`.trim();
     }
-    throw new Error("已取消");
+    const rr = state.results[ri];
+    if (d.status === "done") {
+      rr.status = "done"; rr.result = d.result;
+      rr.elapsedMs = d.result && d.result.stats && d.result.stats.elapsed_ms;
+      return true;
+    }
+    if (d.status === "failed") {
+      rr.status = "failed";
+      rr.error = (d.message || "任务失败") + ((d.error && d.error.code) ? " (" + d.error.code + ")" : "");
+      return true;
+    }
+    if (d.status === "queued" || d.status === "running") return false;
+    rr.status = "failed"; rr.error = "未知任务状态: " + d.status;
+    return true;
   }
 
-  $("#btn-run").addEventListener("click", startRun);
-  $("#btn-cancel").addEventListener("click", () => { if (state.cancel) state.cancel(); toast("任务已取消", ""); });
-  /* 快捷键：Ctrl/Cmd + Enter 直接触发识别 */
-  document.addEventListener("keydown", e => {
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); startRun(); }
-  });
-  /* 首次进入页面时给主按钮一次扫光（吸引注意，仅一次） */
-  const runBtn = $("#btn-run");
-  setTimeout(() => runBtn.classList.add("attn"), 700);
-  setTimeout(() => runBtn.classList.remove("attn"), 3400);
+  async function runSingleAsync() {
+    const id = await createJob(state.results[0]);
+    if (!id) return;
+    while (!state.stopped) {
+      await new Promise(r => { pollTimer = setTimeout(r, 900); });
+      let done = false;
+      try { done = await pollJob({ jobId: id, idx: 0 }, true); }
+      catch (e) { state.results[0].status = "failed"; state.results[0].error = `轮询失败：${e.message}`; break; }
+      if (done) return;
+    }
+    if (state.stopped) { state.results[0].status = "failed"; state.results[0].error = "已取消（任务可能仍在后端完成）"; }
+  }
+
+  async function runBatchAsync() {
+    const jobs = [];
+    for (let i = 0; i < state.files.length; i++) {
+      if (state.stopped) break;
+      state.batchCursor = i;
+      const id = await createJob(state.results[i]);
+      jobs.push(id ? { jobId: id, idx: i } : null);
+    }
+    let rest = jobs.filter(Boolean);
+    while (rest.length && !state.stopped) {
+      await new Promise(r => { pollTimer = setTimeout(r, 900); });
+      const remain = [];
+      for (const jbo of rest) {
+        try { if (!(await pollJob(jbo, false))) remain.push(jbo); }
+        catch (e) {
+          const rr = state.results[jbo.idx];
+          rr.status = "failed"; rr.error = `轮询失败：${e.message}`;
+        }
+      }
+      rest = remain;
+      updateBatchHint();
+    }
+    if (state.stopped) toast("已取消：已提交的任务仍会在后端完成", "");
+  }
+
+  function updateBatchHint() {
+    const n = state.results.length || 1;
+    const fin = state.results.filter(r => r.status === "done" || r.status === "failed").length;
+    const okc = state.results.filter(r => r.status === "done").length;
+    setIndeterminate(false);
+    fill.style.width = `${(fin / n) * 100}%`;
+    hint.textContent = `已完成 ${fin}/${state.results.length}（成功 ${okc}）`;
+  }
+
+  /* ============ 结果展示（单张与批量统一） ============ */
+  function showResults() {
+    const n = state.results.length;
+    if (!n) return;
+    const okc = state.results.filter(r => r.status === "done").length;
+    const fc = n - okc;
+    if (n > 1) {
+      const bar = $("#batch-bar");
+      bar.hidden = false;
+      $("#batch-count").innerHTML = `共 ${n} 张 · <b>${okc}</b> 成功${fc ? ` · <b>${fc}</b> 失败` : ""}`;
+      const firstOk = state.results.findIndex(r => r.status === "done");
+      state.viewIdx = firstOk >= 0 ? firstOk : 0;
+      showView(state.viewIdx);
+      toast(`批量完成：成功 ${okc}/${n}${fc ? `，${fc} 张失败` : ""}`, fc ? "err" : "");
+    } else {
+      $("#batch-bar").hidden = true;
+      showView(0);
+      const r0 = state.results[0];
+      if (r0.status === "done" && r0.result) toast("识别完成", "");
+      else toast(`识别失败：${(r0.error || "未知错误").slice(0, 70)}`, "err");
+    }
+  }
+
+  function showView(i) {
+    if (i < 0 || i >= state.files.length) return;
+    state.viewIdx = i;
+    refreshPills(i);
+    setPreview(i);
+    const r = state.results[i];
+    if (!r) { clearResult(); return; }
+    if (r.status === "done" && r.result) renderResult(r.result);
+    else renderError(r.error || "未完成");
+    updateBatchNav();
+  }
+
+  function renderError(msg) {
+    $("#result-meta").textContent = "识别失败";
+    $("#overlay").innerHTML = "";
+    $("#block-list").innerHTML = "";
+    $("#canvas-wrap").classList.remove("has-result");
+    $("#stat-grid").innerHTML = "";
+    $("#step-mini-block").innerHTML = "";
+    $("#text-out").textContent = `该图片识别失败：\n${msg}`;
+    $("#pre-json").textContent = JSON.stringify({ name: state.files[state.viewIdx].name, error: msg }, null, 2);
+    const hintEl = $("#empty-hint");
+    hintEl.querySelector("b").textContent = "识别失败";
+    hintEl.style.display = "";
+    setTab("text");
+  }
+
+  function updateBatchNav() {
+    $("#batch-pos").textContent = `${state.viewIdx + 1} / ${state.files.length}`;
+  }
+  $("#batch-prev").addEventListener("click", () => showView((state.viewIdx - 1 + state.files.length) % state.files.length));
+  $("#batch-next").addEventListener("click", () => showView((state.viewIdx + 1) % state.files.length));
 
   /* ============ 渲染结果 ============ */
   function renderResult(data) {
-    state.result = data;
-    $("#result-meta").textContent =
-      `${data.image.width}×${data.image.height} · ${fmtMS(data.stats.elapsed_ms)} · ${data.stats.backend}`;
-    renderText(data);
-    renderJson(data);
-    renderStats(data);
-    renderLayout(data);
-    setTab("layout");
-    setIndeterminate(false);
-    fill.style.width = data.stats ? "100%" : "0%";
-    toast("识别完成", "");
-  }
-
-  function renderText(data) {
-    const el = $("#text-out");
-    const blocks = (data.blocks || []);
-    el.textContent = blocks.length
-      ? blocks.map((b, i) => `[${String(i).padStart(2, "0")}] ${b.text}`).join("\n\n")
-      : "(未识别到文字)";
-  }
-
-  function renderJson(data) {
-    const el = $("#pre-json");
-    // 精简重复字段，保留完整线条坐标结构不变，保持可复制
-    const slim = {
-      image: data.image,
-      strategy: data.strategy,
-      text: data.text,
-      blocks: (data.blocks || []).map(b => ({
-        index: b.index, type: b.type, bbox: b.bbox,
-        confidence: b.confidence, text: b.text, lines: b.lines,
-      })),
-      stats: data.stats,
-    };
-    el.textContent = JSON.stringify(slim, null, 2);
-  }
-
-  function renderStats(data) {
-    const grid = $("#stat-grid");
-    const s = data.stats || {};
-    const t = (data.text || "").replace(/\s+/g, "");
-    const items = [
-      ["耗时", fmtMS(s.elapsed_ms)],
-      ["行数", s.n_lines ?? "—"],
-      ["区块", s.n_blocks ?? "—"],
-      ["文字量", t ? t.length + " 字" : "—"],
-      ["引擎", s.backend || "—"],
-      ["策略", data.strategy || "direct"],
-    ];
-    grid.innerHTML = items.map(([k, v]) =>
-      `<div class="stat"><div class="v">` + (v == null ? "—" : v) + `</div><div class="k">${esc(k)}</div></div>`
-    ).join("");
-    const stepsBlock = $("#step-mini-block");
-    const sm = s.steps_ms || {};
-    const names = { infer_direct_ms: "原图识别", infer_bin_otsu_ms: "Otsu 二值", infer_bin_adaptive_ms: "自适应二值", infer_clahe_ms: "CLAHE", infer_bin_otsu_invert_ms: "反色二值", infer_sharpen_ms: "锐化" };
-    const rows = Object.entries(sm).map(([k, v]) => [names[k] || k, v]);
-    if (!rows.length) rows.push(["infer_direct_ms", s.elapsed_ms]);
-    const max = Math.max(...rows.map(r => r[1]), 1);
-    stepsBlock.innerHTML = rows.map(([k, v]) =>
-      `<div class="step-mini"><span class="nm">${esc(k)}</span><span class="bar"><i style="width:${Math.max(2, v/max*100).toFixed(1)}%"></i></span><span class="tm">${fmtMS(v)}</span></div>`
-    ).join("");
-  }
-
-  function renderLayout(data) {
-    const wrap = $("#canvas-wrap"), ovr = $("#overlay");
-    const empty = $("#empty-hint");
     const blocks = data.blocks || [];
+    /* 版面：图片坐标图层 与 区块列表 */
+    const wrap = $("#canvas-wrap"), ovr = $("#overlay");
+    const emptyHint = $("#empty-hint");
     wrap.classList.toggle("has-result", blocks.length > 0);
-    empty.querySelector("b").textContent = blocks.length ? "还没有识别结果" : "未识别到文字";
-    empty.style.display = blocks.length ? "none" : "";
+    emptyHint.querySelector("b").textContent = blocks.length ? "还没有识别结果" : "未识别到文字";
+    emptyHint.style.display = blocks.length ? "none" : "";
     const W = data.image.width, H = data.image.height;
     ovr.setAttribute("viewBox", `0 0 ${W} ${H}`);
     ovr.innerHTML = blocks.map((b, i) => {
@@ -1284,31 +1447,70 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     list.innerHTML = "";
     blocks.forEach((b, i) => {
       const el = document.createElement("button");
-      el.className = "block-item";
       el.type = "button";
+      el.className = "block-item";
       el.innerHTML = `<span class="b-idx">${String(i + 1).padStart(2, "0")}</span>
         <span class="bt"></span><span class="bm">${esc(b.type)} · ${(b.confidence).toFixed(2)}</span>`;
       el.querySelector(".bt").textContent = b.text || "(空白)";
       el.addEventListener("click", () => highlightBlock(i));
       list.appendChild(el);
     });
+
+    /* 全文 */
+    $("#text-out").textContent = blocks.length
+      ? blocks.map((b, i) => `[${String(i).padStart(2, "0")}] ${b.text}`).join("\n\n")
+      : "(未识别到文字)";
+
+    /* JSON */
+    const slim = {
+      image: data.image, strategy: data.strategy, text: data.text,
+      blocks: (data.blocks || []).map(b => ({
+        index: b.index, type: b.type, bbox: b.bbox,
+        confidence: b.confidence, text: b.text, lines: b.lines,
+      })),
+      stats: data.stats,
+    };
+    $("#pre-json").textContent = JSON.stringify(slim, null, 2);
+
+    /* 统计 */
+    const s = data.stats || {};
+    const t = (data.text || "").replace(/\s+/g, "");
+    const items = [
+      ["耗时", fmtMS(s.elapsed_ms)],
+      ["行数", s.n_lines ?? "—"],
+      ["区块", s.n_blocks ?? "—"],
+      ["文字量", t ? t.length + " 字" : "—"],
+      ["引擎", s.backend || "—"],
+      ["策略", data.strategy || "direct"],
+    ];
+    $("#stat-grid").innerHTML = items.map(([k, v]) =>
+      `<div class="stat"><div class="v">${v == null ? "—" : esc(v)}</div><div class="k">${esc(k)}</div></div>`
+    ).join("");
+    const sm = s.steps_ms || {};
+    const names = { infer_direct_ms: "原图识别", infer_bin_otsu_ms: "Otsu 二值", infer_bin_adaptive_ms: "自适应二值", infer_clahe_ms: "CLAHE", infer_bin_otsu_invert_ms: "反色二值", infer_sharpen_ms: "锐化" };
+    const rows = Object.entries(sm).map(([k, v]) => [names[k] || k, v]);
+    if (!rows.length) rows.push(["infer_direct_ms", s.elapsed_ms]);
+    const max = Math.max(...rows.map(r => r[1]), 1);
+    $("#step-mini-block").innerHTML = rows.map(([k, v]) =>
+      `<div class="step-mini"><span class="nm">${esc(k)}</span><span class="bar"><i style="width:${Math.max(2, v / max * 100).toFixed(1)}%"></i></span><span class="tm">${fmtMS(v)}</span></div>`
+    ).join("");
+
+    $("#result-meta").textContent =
+      `${data.image.width}×${data.image.height} · ${fmtMS(s.elapsed_ms)} · ${s.backend || ""}`;
+    setTab("layout");
+    fill.style.width = "100%";
   }
 
   function highlightBlock(i) {
-    state.activeBlock = i;
     $$("#overlay .blk").forEach((g, idx) => g.classList.toggle("hot", idx === i));
     $$("#block-list .block-item").forEach((el, idx) => el.classList.toggle("active", idx === i));
-  }
-
-  function esc(s) {
-    return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
 
   /* ============ 复制 ============ */
   document.addEventListener("click", async e => {
     const btn = e.target.closest("[data-copy]");
     if (!btn) return;
-    const pre = btn.dataset.copy === "json" ? $("#pre-json") : null;
+    const pre = $("#pre-json");
     if (!pre) return;
     try {
       await navigator.clipboard.writeText(pre.textContent);
@@ -1320,7 +1522,20 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
     }
   });
 
-  /* ============ 显现动画 (IntersectionObserver, 不监听滚动) ============ */
+  /* ============ 按钮 / 快捷键 ============ */
+  $("#btn-run").addEventListener("click", startRun);
+  $("#btn-cancel").addEventListener("click", () => {
+    if (state.cancelFn) { state.cancelFn(); toast("任务已取消", ""); }
+    else toast("当前没有进行中的任务", "");
+  });
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); startRun(); }
+  });
+  const runBtn = $("#btn-run");
+  setTimeout(() => { if (runBtn) runBtn.classList.add("attn"); }, 900);
+  setTimeout(() => { if (runBtn) runBtn.classList.remove("attn"); }, 3600);
+
+  /* ============ 显现动画 ============ */
   const io = new IntersectionObserver(entries => {
     entries.forEach(en => {
       if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
@@ -1329,5 +1544,6 @@ footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
   $$(".reveal").forEach(el => io.observe(el));
 })();
 </script>
+
 </body>
 </html>
