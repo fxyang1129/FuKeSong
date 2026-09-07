@@ -1,0 +1,31 @@
+# ====================================================
+# 广告图片 OCR 后端依赖（Python 3.9-3.12，推荐 3.11）
+# 安装: pip install -r requirements.txt
+# 国内加速: pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# 详细说明见 requirements.md
+# ====================================================
+
+# ---- Paddle 推理框架（CPU 版）----
+# GPU 环境请改为: paddlepaddle-gpu>=3.0.0
+paddlepaddle>=3.0.0
+
+# ---- PaddleOCR：OCR / PPStructureV3 版面分析 ----
+paddleocr>=3.0.0
+
+# ---- paddlex 的 OCR 附加依赖（PP-StructureV3 必需）----
+# 缺失时会在创建管线时报 "A dependency error occurred during pipeline creation"
+paddlex[ocr]>=3.7.0
+
+# ---- 图像读取与二值化预处理 ----
+opencv-python>=4.8.1
+numpy>=1.24.0
+Pillow>=10.0.0
+
+# ---- 批量处理进度条（可选；不装会自动降级为文本进度）----
+tqdm>=4.66.0
+
+
+# ---- 网页版 API / 手机访问（可选，启动 api_server.py 时使用）----
+fastapi>=0.110.0
+uvicorn>=0.29.0
+python-multipart>=0.0.9

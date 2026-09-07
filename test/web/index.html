@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdOCR · 广告图文字识别控制台</title>
+<meta name="description" content="中英文广告图片 OCR 控制台：版面分析、艺术字增强、结构化 JSON 输出，本地后端驱动。">
+<meta name="theme-color" content="#F5F6F4">
+<style>
+/* ============================================================
+   AdOCR Console — 单文件页面
+   设计基调: 石墨冷中性 + 单一朱红强调色; sans+mono 双栈; 无外部依赖
+   z-index 层级: 顶部栏 50 / toast 60 / 固定噪点装饰 0(仅装饰, pointer-events:none)
+   ============================================================ */
+
+/* ---------- 设计令牌 ---------- */
+:root{
+  --bg:        #F5F6F4;
+  --bg-soft:   #ECEDEA;
+  --surface:   #FCFDFB;
+  --surface-2: #F1F2EF;
+  --ink:       #16181A;
+  --ink-2:     #4E5357;
+  --ink-3:     #8A9093;
+  --line:      #DEE0DB;
+  --line-2:    #C7CBC5;
+  --accent:    #CC4325;      /* 朱红，全页唯一强调色 */
+  --accent-deep:#A3361C;     /* 浅色底上的文字用 */
+  --accent-soft: #F8E3DD;
+  --ok:        #1E7A59;
+  --ok-soft:   #DDF0E7;
+  --warn:      #965F12;
+  --danger:    #B3312E;
+  --radius:    12px;
+  --shadow-1:  0 1px 2px rgba(20,22,24,.04), 0 10px 28px -16px rgba(20,22,24,.12);
+  --shadow-2:  0 2px 6px rgba(20,22,24,.05), 0 20px 44px -20px rgba(20,22,24,.18);
+  --ease:      cubic-bezier(.16,1,.3,1);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei",
+          "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono",
+          Consolas, "PingFang SC", monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101113; --bg-soft:#16181B; --surface:#191B1E; --surface-2:#1F2225;
+    --ink:#E9EAE7; --ink-2:#A6ABAB; --ink-3:#6E7376;
+    --line:#2A2D30; --line-2:#3C4044;
+    --accent:#F0653F; --accent-deep:#FF8A66; --accent-soft:rgba(240,101,63,.12);
+    --ok:#46C98C; --ok-soft:rgba(70,201,140,.13);
+    --warn:#E0A45A; --danger:#FF6B5E;
+  }
+}
+[data-theme="dark"]{
+  --bg:#101113; --bg-2:#16181B; --surface:#191B1E; --surface-2:#1F2225;
+  --ink:#E9EAE7; --ink-2:#A6ABAB; --ink-3:#6E7376;
+  --line:#2A2D30; --line-2:#3C4044;
+  --accent:#F0653F; --accent-deep:#FF8A66; --accent-soft:rgba(240,101,63,.12);
+  --ok:#46C98C; --ok-soft:rgba(70,201,140,.13);
+  --warn:#E0A45A; --danger:#E7675F;
+}
+
+/* ---------- 基础 ---------- */
+*{ box-sizing:border-box; }
+html{ scroll-behavior:smooth; scroll-padding-top:88px; }
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:var(--sans); font-size:15px; line-height:1.65;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  transition:background-color .25s var(--ease), color .25s var(--ease);
+}
+::selection{ background:var(--accent); color:#fff; }
+:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+a{ color:var(--accent-deep); text-underline-offset:3px; }
+code, pre, .mono, kbd{
+  font-family:var(--mono);
+  font-variant-numeric:tabular-nums;
+}
+img{ max-width:100%; display:block; }
+button{ font:inherit; color:inherit; cursor:pointer; }
+input, select{ font:inherit; color:inherit; }
+/* 装饰性背景网格（非交互，pointer-events:none） */
+.bg-grid{
+  position:fixed; inset:0; z-index:90; pointer-events:none;
+  background:
+    linear-gradient(to bottom, transparent 0, transparent 75%, var(--bg) 100%),
+    repeating-linear-gradient(to right, rgba(120,128,124,.045) 0 1px, transparent 1px 88px),
+    repeating-linear-gradient(to bottom, rgba(120,128,124,.045) 0 1px, transparent 1px 88px);
+}
+[data-theme="dark"] .bg-grid,
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .bg-grid{
+    background:
+      linear-gradient(to bottom, transparent 0, transparent 70%, var(--bg) 100%),
+      repeating-linear-gradient(to bottom, rgba(255,255,255,.022) 0 1px, transparent 1px 88px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.022) 0 1px, transparent 1px 88px);
+  }
+}
+
+.container{ max-width:1200px; margin:0 auto; padding:0 24px; }
+.mono{ font-family:var(--mono); }
+.kicker{
+  display:inline-flex; align-items:center; gap:.7rem;
+  font-family:var(--mono); font-size:12.5px; letter-spacing:.04em;
+  color:var(--ink-2); text-transform:lowercase;
+}
+.kicker::before{
+  content:""; width:26px; height:1.5px; background:var(--accent);
+}
+.kicker.blank::before{ opacity:.25; }
+.sec{ padding:84px 0 92px; }
+.sec-head{ max-width:640px; margin-bottom:40px; }
+.sec-title{ font-size:clamp(24px, 3vw, 34px); line-height:1.22; letter-spacing:-.01em;
+  font-weight:700; margin:12px 0 10px; }
+.sec-sub{ color:var(--ink-2); max-width:60ch; margin:0; }
+
+/* ---------- 顶部栏 ---------- */
+.topbar{
+  position:sticky; top:0; z-index:30;
+  background:color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter:blur(16px) saturate(1.3);
+  -webkit-backdrop-filter:blur(16px) saturate(1.3);
+  border-bottom:1px solid var(--line);
+}
+@supports not (backdrop-filter: blur(1px)){
+  .topbar{ background:var(--bg); }
+}
+@media (prefers-reduced-transparency: reduce){
+  .topbar{ background:var(--bg); backdrop-filter:none; -webkit-backdrop-filter:none; }
+}
+.topbar-inner{ display:flex; align-items:center; gap:18px; height:64px; }
+.brand{ display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit; }
+.brand-mark{
+  width:30px; height:30px; border-radius:9px; display:grid; place-items:center;
+  background:var(--ink); color:var(--bg);
+}
+[data-theme="dark"] .brand-mark{ background:var(--accent); color:#140804; }
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .brand-mark{ background:var(--accent); color:#140804; }
+}
+.brand-name{ font-weight:700; letter-spacing:-.01em; font-size:15.5px; }
+.brand-name small{ display:block; font-weight:400; font-size:10.5px; color:var(--ink-3);
+  font-family:var(--mono); letter-spacing:.18em; text-transform:uppercase; margin-top:1px;}
+.topbar-right{ margin-left:auto; display:flex; align-items:center; gap:10px; }
+.status-pill{
+  display:inline-flex; align-items:center; gap:7px;
+  border:1px solid var(--line); background:var(--surface);
+  border-radius:999px; padding:5px 12px; font-size:12px; color:var(--ink-2);
+  white-space:nowrap;
+}
+.status-pill .dot{ width:7px; height:7px; border-radius:50%; background:var(--ink-3); flex:none; }
+.status-pill.on .dot{ background:var(--ok); }
+.status-pill.on .dot.live{ animation:pulse 2.2s var(--ease) infinite; }
+.status-pill.off .dot{ background:var(--danger); }
+@keyframes pulse{ 0%,100%{ box-shadow:0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent);} 55%{ box-shadow:0 0 0 5px transparent;} }
+.icon-btn{
+  display:grid; place-items:center; width:34px; height:34px; border-radius:9px;
+  background:transparent; border:1px solid transparent; color:var(--ink-2);
+  transition:background .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease);
+}
+.icon-btn:hover{ background:var(--surface-2); color:var(--ink); border-color:var(--line); }
+.icon-btn svg{ width:17px; height:17px; }
+
+/* ---------- Hero ---------- */
+.hero{ padding:88px 0 40px; }
+.hero-title{
+  font-size:clamp(30px, 5.2vw, 54px); line-height:1.14; letter-spacing:-.015em;
+  font-weight:800; margin:18px 0 18px; max-width:17ch;
+}
+.hero-title .accent{ color:var(--accent); }
+.hero-sub{ color:var(--ink-2); font-size:16.5px; line-height:1.75; max-width:56ch; margin:0; }
+.hero-actions{ display:flex; flex-wrap:wrap; gap:12px; margin-top:28px; }
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:.55rem;
+  border-radius:10px; padding:11px 20px; font-size:14.5px; font-weight:600;
+  border:1px solid transparent; text-decoration:none; cursor:pointer;
+  transition:transform .18s var(--ease), box-shadow .18s var(--ease),
+             background-color .18s var(--ease), border-color .18s var(--ease);
+  user-select:none; white-space:nowrap;
+}
+.btn:active{ transform:scale(.98); }
+.btn svg{ width:16px; height:16px; flex:none; }
+.btn-primary{ background:var(--ink); color:var(--bg); }
+.btn-primary:hover{ transform:translateY(-1px); box-shadow:var(--shadow-1); }
+.btn-ghost{ background:transparent; border-color:var(--line-2); color:var(--ink); }
+.btn-ghost:hover{ background:var(--surface); border-color:var(--ink-3); }
+.btn-accent{ background:var(--accent); color:#fff; }
+.btn-accent:hover{ filter:brightness(1.05); transform:translateY(-1px); box-shadow:var(--shadow-1); }
+.btn:disabled{ opacity:.5; cursor:not-allowed; transform:none !important; }
+
+/* 实时指标条 */
+.metrics{
+  margin-top:52px; display:grid; grid-template-columns:repeat(4, minmax(0,1fr));
+  border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;
+  background:var(--surface);
+}
+.metric{ padding:18px 20px; border-left:1px solid var(--line); }
+.metric:first-child{ border-left:0; }
+.metric .num{ font-family:var(--mono); font-size:21px; font-weight:600; letter-spacing:-.01em; }
+.metric .num b{ color:var(--accent); font-weight:600; }
+.metric .lbl{ font-size:12px; color:var(--ink-3); margin-top:2px; }
+
+/* ---------- 工作台 ---------- */
+#workbench{ scroll-margin-top:84px; }
+.panel{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  box-shadow:var(--shadow-1);
+}
+.wb-head{
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:14px; margin-bottom:20px;
+}
+.wb-head h2{ font-size:20px; margin:0; font-weight:700; letter-spacing:-.01em; }
+.wb-tools{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.seg{
+  display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden;
+  background:var(--surface);
+}
+.seg button{
+  border:0; background:transparent; padding:6px 12px; font-size:12.5px; color:var(--ink-2);
+  display:inline-flex; align-items:center; gap:6px; transition:background .15s var(--ease), color .15s var(--ease);
+}
+.seg button.active{ background:var(--surface-2); color:var(--ink); }
+.seg button svg{ width:14px; height:14px; }
+
+.wb{
+  display:grid; grid-template-columns:minmax(280px, 360px) 1fr; gap:18px;
+}
+.wb-left, .wb-right{ display:flex; flex-direction:column; gap:16px; min-width:0; }
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:18px; box-shadow:var(--shadow-1);
+}
+.card h3{
+  margin:0 0 4px; font-size:13px; font-family:var(--mono); letter-spacing:.06em;
+  text-transform:uppercase; color:var(--ink-3); font-weight:600;
+}
+.card .card-desc{ font-size:12.5px; color:var(--ink-3); margin:0 0 14px; }
+
+/* 上传区 */
+.dropzone{
+  border:1.5px dashed var(--line-2); border-radius:var(--radius);
+  padding:30px 16px; text-align:center; cursor:pointer;
+  transition:border-color .2s var(--ease), background-color .2s var(--ease);
+  background:var(--surface-2);
+}
+.dropzone:hover, .dropzone.drag{ border-color:var(--accent); background:var(--accent-soft); }
+.dropzone .dz-icon{ width:38px; height:38px; margin:0 auto 10px; color:var(--ink-3);
+  display:grid; place-items:center; border-radius:12px; background:var(--surface); border:1px solid var(--line); }
+.dropzone .dz-icon svg{ width:19px; height:19px; }
+.dropzone .dz-main{ font-weight:600; font-size:14px; }
+.dropzone .dz-sub{ font-size:12px; color:var(--ink-3); margin-top:3px; font-family:var(--mono); }
+.filebar{ display:none; align-items:center; gap:10px; background:var(--surface-2);
+  border:1px solid var(--line); border-radius:10px; padding:9px 12px; }
+.filebar.show{ display:flex; }
+.filebar .fname{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:13px; }
+.filebar .fmeta{ font-family:var(--mono); font-size:11.5px; color:var(--ink-3); flex:none; }
+.filebar .clear{ border:0; background:transparent; color:var(--ink-3); padding:4px; border-radius:6px; }
+.filebar .clear:hover{ color:var(--danger); background:var(--danger-soft, #f7dddc); }
+
+/* 参数 */
+.param{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; padding:10px 0; }
+.param + .param{ border-top:1px solid var(--line); }
+.param label{ font-size:13.5px; color:var(--ink-2); }
+.param .hint{ display:block; font-size:11px; color:var(--ink-3); margin-top:1px; }
+.select{
+  border:1px solid var(--line-2); background:var(--surface); border-radius:8px;
+  padding:6px 10px; font-size:13px; min-width:128px; cursor:pointer;
+  color:var(--ink);
+}
+.range-row{ display:flex; align-items:center; gap:10px; }
+.range-row input[type=range]{ flex:1; accent-color:var(--accent); }
+.range-val{ font-family:var(--mono); font-size:12.5px; color:var(--accent-deep); min-width:34px; text-align:right; }
+
+.field{ margin-bottom:12px; }
+.field label{ display:block; font-size:12px; color:var(--ink-3); margin-bottom:5px; font-family:var(--mono); }
+.text-input{
+  width:100%; border:1px solid var(--line-2); background:var(--surface);
+  border-radius:8px; padding:8px 11px; font-size:13px; font-family:var(--mono); color:var(--ink);
+}
+.text-input:focus{ outline:2px solid var(--accent); outline-offset:1px; border-color:transparent; }
+
+/* 进度 */
+.runbar{ display:none; align-items:center; gap:12px; }
+.runbar.show{ display:flex; }
+.rail{ flex:1; height:6px; border-radius:999px; background:var(--surface-2);
+  border:1px solid var(--line); overflow:hidden; position:relative; }
+.rail .fill{
+  height:100%; width:0%; border-radius:999px;
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 82%, var(--ok)), var(--accent));
+  transition:width .35s var(--ease);
+}
+.rail.indet .fill{ width:34%; animation:slide 1.15s var(--ease) infinite; }
+@keyframes slide{ 0%{ transform:translateX(-120%);} 100%{ transform:translateX(400%);} }
+.run-hint{ font-family:var(--mono); font-size:12px; color:var(--ink-2); white-space:nowrap; min-width:150px; }
+
+/* 结果区 */
+.result-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:12px; }
+.result-head .stat-inline{ font-family:var(--mono); font-size:12px; color:var(--ink-3); }
+.sec-title-inline{ font-family:var(--mono); font-size:11.5px; color:var(--ink-3); white-space:nowrap; }
+.tabs{ display:flex; border-bottom:1px solid var(--line); margin:14px 0 0; gap:2px; }
+.tab{
+  border:0; background:transparent; padding:9px 14px; font-size:13.5px; color:var(--ink-2);
+  border-bottom:2px solid transparent; margin-bottom:-1px;
+  display:inline-flex; align-items:center; gap:7px;
+  transition:color .15s var(--ease);
+}
+.tab:hover{ color:var(--ink); }
+.tab.active{ color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+.tab .n{ font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+.tab.active .n{ color:var(--accent); }
+.tab-view{ display:none; padding-top:16px; }
+.tab-view.active{ display:block; animation:fadein .25s var(--ease); }
+@keyframes fadein{ from{ opacity:0; transform:translateY(4px);} to{ opacity:1; transform:none;} }
+
+.canvas-wrap{
+  position:relative; border:1px solid var(--line); border-radius:10px; overflow:hidden;
+  background:var(--surface-2); display:flex; align-items:center; justify-content:center;
+  min-height:260px;
+}
+.canvas-wrap img{ width:100%; height:auto; display:block; }
+.canvas-wrap svg{ position:absolute; inset:0; width:100%; height:100%; }
+.overlay-box{ fill:color-mix(in srgb, var(--accent) 12%, transparent); stroke:var(--accent);
+  stroke-width:1.5; }
+.overlay-box.hot{ fill:color-mix(in srgb, var(--accent) 30%, transparent); }
+.overlay-num{ font-family:var(--mono); font-size:11px; fill:var(--accent-deep);
+  paint-order:stroke; stroke:var(--bg); stroke-width:3px; pointer-events:none; }
+.empty-hint{ position:absolute; inset:0; display:grid; place-items:center; text-align:center;
+  color:var(--ink-3); font-size:13px; padding:24px; }
+.empty-hint b{ color:var(--ink-2); font-weight:600; display:block; margin-bottom:4px; }
+
+.text-out{
+  background:var(--surface-2); border:1px solid var(--line); border-radius:10px;
+  padding:16px 18px; white-space:pre-wrap; font-size:14.5px; line-height:1.85;
+  font-family:var(--sans); min-height:180px;
+}
+.code-out{
+  background:#0B0C0E; color:#DDE0DA; border-radius:10px; overflow:auto; max-height:520px;
+  font-size:12.5px; line-height:1.7;
+  position:relative;
+}
+[data-theme="dark"] .code-out, @media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) .code-out{ background:#07080A; color:#D8DBD4; }
+}
+.code-out pre{ margin:0; padding:16px 18px; tab-size:2; }
+.code-head{
+  display:flex; justify-content:flex-end; position:sticky; top:0; z-index:1;
+}
+.copy-btn{
+  display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line);
+  background:var(--surface); border-radius:7px; padding:4px 9px; font-size:11.5px;
+  color:var(--ink-2); transition:all .15s var(--ease);
+}
+.copy-btn:hover{ color:var(--ink); border-color:var(--line-2); }
+.copy-btn svg{ width:13px; height:13px; }
+.copy-btn.done{ color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, var(--line)); }
+
+.stat-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; }
+.stat{
+  border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--surface-2);
+}
+.stat .k{ font-size:11.5px; color:var(--ink-3); font-family:var(--mono); text-transform:uppercase; letter-spacing:.05em;}
+.stat .v{ font-family:var(--mono); font-size:16px; margin-top:3px; font-weight:600; }
+.stat .v small{ font-size:11px; color:var(--ink-3); }
+.steps-mini{ margin-top:14px; display:flex; flex-direction:column; gap:7px; }
+.step-mini{ display:grid; grid-template-columns:110px 1fr auto; align-items:center; gap:10px; font-size:12.5px; }
+.step-mini .nm{ color:var(--ink-2); }
+.step-mini .bar{ height:5px; border-radius:999px; background:var(--surface-2); border:1px solid var(--line); overflow:hidden; }
+.step-mini .bar i{ display:block; height:100%; background:color-mix(in srgb, var(--accent) 60%, var(--ink)); border-radius:999px; }
+.step-mini .tm{ font-family:var(--mono); color:var(--ink-3); font-size:11.5px; }
+
+.blocklist{ display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+.block-list{ display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+.block-item{
+  display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:center;
+  border:1px solid var(--line); border-radius:9px; padding:9px 12px; cursor:pointer;
+  background:var(--surface); transition:border-color .15s var(--ease), background .15s var(--ease);
+}
+.block-item:hover{ border-color:var(--line-2); }
+.block-item.active{ border-color:var(--accent); background:var(--accent-soft); }
+.block-item .idx{
+  font-family:var(--mono); font-size:11px; color:var(--accent-deep);
+  border:1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius:6px; padding:2px 6px; background:var(--accent-soft);
+}
+.block-item .b-idx{
+  font-family:var(--mono); font-size:11px; color:var(--accent-deep);
+  border:1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius:6px; padding:2px 7px; background:var(--accent-soft);
+}
+.block-item .bt{ font-size:13px; line-height:1.5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.block-item .bs{ font-family:var(--mono); font-size:11px; color:var(--ink-3); flex:none; }
+.block-item .bm{ font-family:var(--mono); font-size:11px; color:var(--ink-3); flex:none; }
+
+/* ---------- 特性 bento ---------- */
+.bento{ display:grid; grid-template-columns:1.15fr 1fr; gap:16px; }
+.b-tile{
+  border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);
+  padding:26px; box-shadow:var(--shadow-1); position:relative; overflow:hidden;
+}
+.b-tile.wide{ grid-column:1 / -1; display:grid; grid-template-columns:1.2fr 1fr; gap:24px; align-items:center; }
+.b-tile h3{ margin:14px 0 8px; font-size:17px; font-weight:700; letter-spacing:-.01em; }
+.b-tile p{ margin:0; color:var(--ink-2); font-size:13.5px; line-height:1.7; max-width:52ch; }
+.tile-spec{ font-family:var(--mono); font-size:11px; color:var(--accent-deep); letter-spacing:.06em;
+  text-transform:uppercase; display:inline-flex; align-items:center; gap:.5rem;}
+.tile-spec::before{ content:""; width:16px; height:1.5px; background:var(--accent); }
+.spec-grid{ display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; }
+.spec-tile{ border:1px solid var(--line); background:var(--surface); border-radius:var(--radius);
+  padding:22px 22px 20px; box-shadow:var(--shadow-1); }
+.spec-tile .ic{ width:34px; height:34px; border-radius:9px; display:grid; place-items:center;
+  color:var(--accent-deep); background:var(--accent-soft); }
+.spec-tile .ic svg{ width:17px; height:17px; }
+.spec-tile h3{ margin:14px 0 6px; font-size:14.5px; }
+.spec-tile p{ margin:0; font-size:12.5px; color:var(--ink-2); line-height:1.65; }
+
+/* 流程步骤 */
+.flow{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:12px; counter-reset:flow; }
+.flow-step{ position:relative; border:1px solid var(--line); border-radius:10px;
+  background:var(--surface); padding:16px 14px 14px; }
+.flow-step::before{
+  counter-increment:flow; content:"0" counter(flow);
+  font-family:var(--mono); font-size:11px; color:var(--accent-deep);
+}
+.flow-step h4{ margin:10px 0 4px; font-size:13.5px; }
+.flow-step p{ margin:0; font-size:11.5px; color:var(--ink-3); line-height:1.55; }
+.flow-arrow{ display:none; }
+
+/* ---------- API ---------- */
+.api-grid{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.api-card{ border:1px solid var(--line); border-radius:var(--radius); background:var(--surface);
+  box-shadow:var(--shadow-1); overflow:hidden; }
+.api-card .ac-head{ display:flex; align-items:center; gap:12px; padding:15px 18px; }
+.method{
+  font-family:var(--mono); font-size:11px; font-weight:700; border-radius:6px;
+  padding:3px 8px; letter-spacing:.06em;
+}
+.method.post{ background:var(--accent-soft); color:var(--accent-deep); }
+.method.get{ background:var(--ok-soft); color:var(--ok); }
+.api-card .path{ font-family:var(--mono); font-size:13.5px; overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; }
+.api-card .body{ border-top:1px solid var(--line); padding:12px 18px 16px; }
+.api-card .body p{ margin:0 0 8px; font-size:12.5px; color:var(--ink-2); }
+details.example{ font-size:12px; }
+details.example summary{ cursor:pointer; color:var(--ink-3); user-select:none; margin-bottom:4px; }
+details.example summary:hover{ color:var(--ink); }
+details.example pre{
+  background:#0B0C0E; color:#DDE0DA; overflow:auto; border-radius:8px;
+  padding:10px 12px; margin:0; font-size:11.5px; line-height:1.6;
+}
+.schema-strip{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.schema-strip .c{
+  font-family:var(--mono); font-size:11px; border:1px solid var(--line-2); color:var(--ink-2);
+  border-radius:6px; padding:3px 8px; background:var(--surface-2);
+}
+.schema-strip .c b{ color:var(--accent-deep); font-weight:600; }
+.schema-strip .c.opt{ opacity:.75; }
+
+/* ---------- 页脚 ---------- */
+footer{ border-top:1px solid var(--line); padding:26px 0 40px; }
+.foot-inner{ display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;
+  color:var(--ink-3); font-size:12.5px; }
+.foot-inner code{ font-size:12px; color:var(--ink-2); }
+.foot-links{ display:flex; gap:16px; }
+.foot-links a{ color:var(--ink-3); text-decoration:none; }
+.foot-links a:hover{ color:var(--ink); }
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed; left:50%; bottom:28px; transform:translate(-50%, 16px);
+  background:var(--ink); color:var(--bg); border-radius:10px; padding:11px 16px;
+  font-size:13.5px; box-shadow:var(--shadow-2); z-index:60; opacity:0;
+  pointer-events:none; transition:opacity .22s var(--ease), transform .22s var(--ease);
+  max-width:min(480px, calc(100vw - 32px)); display:flex; gap:9px; align-items:center;
+}
+.toast.show{ opacity:1; transform:translate(-50%, 0); }
+.toast.err{ background:var(--danger); color:#fff; }
+.toast svg{ width:16px; height:16px; flex:none; }
+
+/* ---------- 显现动画 ---------- */
+.reveal{ opacity:0; transform:translateY(14px); transition:opacity .6s var(--ease), transform .6s var(--ease);
+  transition-delay:calc(var(--d, 0) * 60ms); }
+.reveal.in{ opacity:1; transform:none; }
+@media (prefers-reduced-motion: reduce){
+  html{ scroll-behavior:auto; }
+  *, *::before, *::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important;
+    transition-duration:.01ms !important; }
+  .reveal{ opacity:1; transform:none; }
+  .status-pill.on .dot.live{ animation:none; }
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width: 1024px){
+  .wb{ grid-template-columns:1fr; }
+  .metrics{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .bento{ grid-template-columns:1fr; }
+  .tile.wide, .b-tile.wide{ grid-template-columns:1fr; }
+  .spec-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  .flow{ grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .api-grid{ grid-template-columns:1fr; }
+}
+@media (max-width: 640px){
+  .container{ padding:0 18px; }
+  .hero{ padding-top:60px; }
+  .metrics{ grid-template-columns:1fr 1fr; }
+  .metric:nth-child(3){ border-left:0; border-top:1px solid var(--line); }
+  .metric:nth-child(4){ border-top:1px solid var(--line); }
+  .spec-grid{ grid-template-columns:1fr; }
+  .flow{ grid-template-columns:1fr 1fr; }
+  .stat-grid{ grid-template-columns:1fr 1fr; }
+  .status-pill .lbl{ display:none; }
+  .foot-inner{ flex-direction:column; align-items:flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="bg-grid" aria-hidden="true"></div>
+
+<!-- 图标集：同一家族的手绘几何线条，stroke-width 1.6 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M3 12h18"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7 8 5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 6.5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 11 10.5Z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-order" viewBox="0 0 24 24"><path d="M4 6.5h13"/><path d="M20.5 4l2 2.5-2 2.5M4 12h8"/><path d="M14 9.5l2 2.5-2 2.5M4 17.5h6"/><path d="M12 15l2 2.5-2 2.5"/></symbol>
+    <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="m14 6 6 6-6 6"/></symbol>
+    <symbol id="i-json" viewBox="0 0 24 24"><path d="M9 3.5H7.5A2.5 2.5 0 0 0 5 6v3.6c0 .9-.9 1.4-1.5 2.4.6 1 1.5 1.5 1.5 2.4V18A2.5 2.5 0 0 0 7.5 20.5H9M15 3.5h1.5A2.5 2.5 0 0 1 19 6v3.6c0 .9.9 1.4 1.5 2.4-.6 1-1.5 1.5-1.5 2.4V18a2.5 2.5 0 0 1-2.5 2.5H15"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4 2.8 17.7A1.9 1.9 0 0 0 4.5 20.5h15a1.9 1.9 0 0 0 1.7-2.8L13.7 4a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v4.5M12 16h.01"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-4.5-4.5L6 21"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 4v3"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="container topbar-inner">
+    <a class="brand" href="#top" aria-label="AdOCR 首页">
+      <span class="brand-mark"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scan"/></svg></span>
+      <span class="brand-name">AdOCR<small>广告文字识别控制台</small></span>
+    </a>
+    <div class="topbar-right">
+      <span class="status-pill" id="svc-pill" title="后端连接状态">
+        <span class="dot" id="svc-dot"></span>
+        <span id="svc-lbl">检测服务…</span>
+      </span>
+      <button class="icon-btn" id="theme-btn" aria-label="切换明暗主题" title="切换明暗主题">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="ico-sun"><use href="#i-sun"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- ================= 首屏 ================= -->
+  <section class="hero">
+    <div class="container">
+      <p class="kicker reveal in" style="--d:0">基于 PP-OCRv6 · 本地轻量推理</p>
+      <h1 class="reveal in" style="--d:1">把广告图里的中英文，<br>变成<span class="accent">结构化文字</span></h1>
+      <p class="reveal in" style="--d:2">一次请求完成文字检测、识别、版面分块与阅读排序；艺术字与花体字自动增强，输出带坐标的 JSON，前端可直接渲染。</p>
+      <div class="hero-actions reveal in" style="--d:3">
+        <a class="btn btn-primary" href="#workbench"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scan"/></svg>去工作台</a>
+        <a class="btn btn-ghost" href="#api"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-json"/></svg>查看 API</a>
+      </div>
+
+      <div class="metrics reveal" style="--d:4">
+        <div class="metric"><div class="num"><b>30</b> MB</div><div class="lbl">PP-OCRv6 全量模型</div></div>
+        <div class="metric"><div class="num"><b>1.2–6.9</b>s</div><div class="lbl">单张本机实测（CPU）</div></div>
+        <div class="metric"><div class="num"><b>5</b>/5</div><div class="lbl">并发用户压测通过</div></div>
+        <div class="metric"><div class="num">CPU</div><div class="lbl">onnxruntime 推理 · 无需 GPU</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 工作台 ================= -->
+  <section id="workbench" class="sec" style="padding-top:36px">
+    <div class="container">
+      <div class="wb-head">
+        <h2>识别工作台</h2>
+        <div class="wb-tools">
+          <div class="seg" role="group" aria-label="请求模式">
+            <button id="mode-sync" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-bolt"/></svg>同步</button>
+            <button id="mode-async"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clock"/></svg>异步任务</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wb">
+        <div class="wb-left">
+          <div class="card">
+            <h3>图片上传</h3>
+            <p class="card-desc">png · jpg · jpeg · webp · bmp · tiff，单文件 ≤ 15MB</p>
+            <div class="dropzone" id="dz" role="button" tabindex="0" aria-label="上传或拖拽图片">
+              <div class="dz-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-upload"/></svg></div>
+              <div class="dz-main">拖拽图片到此处，或点击选择</div>
+              <div class="dz-sub">支持中文文件名</div>
+            </div>
+            <input type="file" id="file-input" accept=".png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*" hidden>
+            <div class="filebar" id="filebar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--accent-deep)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-image"/></svg>
+              <span class="fname" id="fname"></span><span class="fmeta" id="fmeta"></span>
+              <button class="clear" id="clear-file" aria-label="移除文件"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><use href="#i-trash"/></svg></button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>识别参数</h3>
+            <div class="param">
+              <label>增强策略<em class="hint">艺术字 / 花体字二值化</em></label>
+              <select class="select" id="p-enhance">
+                <option value="auto" selected>auto 自动</option>
+                <option value="always">always 总是</option>
+                <option value="never">never 关闭</option>
+              </select>
+            </div>
+            <div class="param">
+              <label>阅读顺序<em class="hint">双栏广告自动切换列序</em></label>
+              <select class="select" id="p-readmode">
+                <option value="auto" selected>auto 自动</option>
+                <option value="row">row 行优先</option>
+                <option value="column">column 列优先</option>
+              </select>
+            </div>
+            <div class="param">
+              <label>版面分析<em class="hint">分块 + 阅读顺序</em></label>
+              <select class="select" id="p-layout">
+                <option value="auto" selected>auto 开启</option>
+                <option value="off">off 关闭</option>
+              </select>
+            </div>
+            <div class="param">
+              <label>置信度下限<em class="hint">低于此值的行被丢弃</em></label>
+              <span class="range-row"><input type="range" min="0.05" max="0.95" step="0.05" value="0.40" id="p-conf"><span class="range-val" id="p-conf-val">0.40</span></span>
+            </div>
+            <div class="param" style="border-bottom:0">
+              <label>增强变体数<em class="hint">最多额外识别的图像变体</em></label>
+              <span class="range-row"><input type="range" min="0" max="3" step="1" value="1" id="p-vars"><span class="range-val" id="p-vars-val">1</span></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>服务地址</h3>
+            <div class="field">
+              <label for="p-base">OCR 后端 Base URL</label>
+              <input class="text-input" type="text" id="p-base" placeholder="http://127.0.0.1:8000" spellcheck="false">
+            </div>
+            <button class="btn btn-primary" id="btn-run" style="width:100%">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-scan"/></svg>
+              识别图片
+            </button>
+            <div class="runbar" id="runbar">
+              <div class="rail" id="rail"><div class="fill" id="fill"></div></div>
+              <span class="run-hint" id="run-hint"></span>
+              <button class="icon-btn" id="btn-cancel" title="停止/取消" aria-label="取消任务">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="wb-right">
+          <div class="card" style="padding:0">
+            <div style="padding:16px 18px 0">
+              <div class="result-head">
+                <h3 style="margin:0">识别结果</h3>
+                <span class="sec-title-inline" id="result-meta"></span>
+              </div>
+              <div class="tabs" role="tablist" id="tabs">
+                <button class="tab active" data-tab="layout" role="tab"><span class="n">01</span> 版面标注</button>
+                <button class="tab" data-tab="text" role="tab"><span class="n">02</span> 全文</button>
+                <button class="tab" data-tab="json" role="tab"><span class="n">03</span> JSON</button>
+                <button class="tab" data-tab="stats" role="tab"><span class="n">04</span> 统计</button>
+              </div>
+            </div>
+
+            <div style="padding:0 18px 18px">
+              <div class="tab-view active" id="view-layout" role="tabpanel">
+                <div class="canvas-wrap" id="canvas-wrap">
+                  <img id="preview" alt="待识别图片预览">
+                  <svg id="overlay" preserveAspectRatio="none" aria-hidden="true"></svg>
+                  <div class="empty-hint" id="empty-hint">
+                    <div><b>还没有识别结果</b>上传一张广告图，点击「识别图片」<br>这里会显示带坐标的版面标注</div>
+                  </div>
+                </div>
+                <div class="block-list" id="block-list"></div>
+              </div>
+
+              <div class="tab-view" id="view-text" role="tabpanel">
+                <div class="text-out" id="text-out">等待识别…</div>
+              </div>
+
+              <div class="tab-view" id="view-json" role="tabpanel">
+                <div class="code-out">
+                  <div class="code-head" style="position:absolute; top:10px; right:10px">
+                    <button class="copy-btn" data-copy="json"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-copy"/></svg><span>复制</span></button>
+                  </div>
+                  <pre id="pre-json">// 识别完成后填充</pre>
+                </div>
+              </div>
+
+              <div class="tab-view" id="view-stats" role="tabpanel">
+                <div class="stat-grid" id="stat-grid"></div>
+                <div class="step-mini-block" id="step-mini-block" style="margin-top:14px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 能力 ================= -->
+  <section class="sec" id="cap">
+    <div class="container">
+      <p class="kicker reveal">01 — 能力</p>
+      <h2 class="sec-title reveal">识别之外，还有版面</h2>
+      <div class="bento" style="margin-top:30px">
+        <div class="b-tile reveal" style="--d:0">
+          <span class="tile-spec">版面分析</span>
+          <h3>复杂排版，自动分块</h3>
+          <p>两栏广告、图文混排、竖排文案：先按空隙与列叠把文本行聚成区块，再计算阅读顺序，最后整段拼接，避免“跳来跳去”的乱序输出。</p>
+        </div>
+        <div class="b-tile reveal" style="--d:1">
+          <span class="tile-spec">艺术字增强</span>
+          <h3>花体字、描边字也能读</h3>
+          <p>识别结果偏少时，自动生成 Otsu / 自适应二值、反色、CLAHE 变体再试，多结果按 IoU + 文本相似度合并，只保留高质量文本。</p>
+        </div>
+        <div class="b-tile reveal" style="--d:2">
+          <span class="tile-spec">JSON 输出</span>
+          <h3>全文 + 区块 + 逐行坐标</h3>
+          <p>统一响应结构 code / message / data，区块和行都带置信度与四点坐标，前端可以直接在画布上画框、做高亮、做全文检索。</p>
+        </div>
+        <div class="b-tile reveal" style="--d:3">
+          <span class="tile-spec">并发与容错</span>
+          <h3>多用户排队，单图失败不瘫</h3>
+          <p>进程内共享引擎 + 信号量限流，5 个用户同时打也不崩；超时、排队、解码失败均有统一错误码与中文提示。</p>
+        </div>
+      </div>
+
+      <div class="spec-grid" style="margin-top:16px">
+        <div class="spec-tile reveal" style="--d:0">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-json"/></svg></div>
+          <h3>统一响应包裹</h3>
+          <p>code / message / data 三层结构，前端只需要判断 code 是否为 0。</p>
+        </div>
+        <div class="spec-tile reveal" style="--d:1">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-clock"/></svg></div>
+          <h3>异步任务与进度</h3>
+          <p>POST 创建任务后轮询 job，真实百分比 + 阶段提示，适合大图与排队场景。</p>
+        </div>
+        <div class="spec-tile reveal" style="--d:2">
+          <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><use href="#i-cpu"/></svg></div>
+          <h3>轻量可部署</h3>
+          <p>onnxruntime CPU 推理、模型随 wheel 分发，pip 一条命令即装即用。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 流程 ================= -->
+  <section class="sec" id="flow-sec" style="padding-top:20px">
+    <div class="container">
+      <p class="kicker reveal">02 — 处理链路</p>
+      <h2 class="sec-title reveal" style="margin-bottom:8px">单张图片的六步旅程</h2>
+      <p class="sec-sub reveal">每步都是独立小函数，便于替换与测速。</p>
+      <div class="flow" style="margin-top:26px">
+        <div class="flow-step reveal"><h4>01 解码</h4><p>路径 / 字节 / ndarray 统一入参，格式与损坏校验</p></div>
+        <div class="flow-step reveal"><h4>02 规整</h4><p>最长边 ≤ 2400px、总像素 ≤ 6MP，控制推理耗时</p></div>
+        <div class="flow-step reveal"><h4>03 检测识别</h4><p>PP-OCRv6 检测 + 识别，中英混排一次完成</p></div>
+        <div class="flow-step reveal"><h4>04 艺术增强</h4><p>按需启用二值化 / 反色 / CLAHE 变体重试</p></div>
+        <div class="flow-step reveal"><h4>05 版面</h4><p>列检测 + 行分组 + 空隙合并，自动判定阅读顺序</p></div>
+        <div class="flow-step reveal"><h4>06 输出</h4><p>拼装全文、区块、置信度、坐标与耗时统计</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= API ================= -->
+  <section class="sec" id="api" style="padding-top:20px">
+    <div class="container">
+      <p class="kicker reveal">10 — 接口</p>
+      <h2 class="sec-title reveal">四个端点，覆盖所有场景</h2>
+      <div class="api-grid" style="margin-top:30px">
+        <div class="api-card reveal">
+          <div class="ac-head"><span class="method post">POST</span><span class="path">/api/v1/ocr</span></div>
+          <div class="body">
+            <p>同步识别。上传 multipart 的 file 字段，一次性返回完整结果。前端最常用。</p>
+            <details class="example"><summary>curl 示例</summary>
+              <pre>curl -X POST http://127.0.0.1:8000/api/v1/ocr \
+  -F "file=@sample.png" \
+  -F 'params={"enhance_mode":"auto"}'</pre>
+            </details>
+          </div>
+        </div>
+        <div class="api-card reveal" style="--d:1">
+          <div class="ac-head"><span class="method post">POST</span><span class="path">/api/v1/ocr/async</span></div>
+          <div class="body">
+            <p>先创建任务，立即返回 job_id，再轮询下面两个接口拿进度与结果，适合大图、批量、高并发。</p>
+            <details class="example"><summary>curl 示例</summary>
+              <pre>curl -X POST http://127.0.0.1:8000/api/v1/ocr/async \
+  -F "file=@sample.png"
+# -> {"data": {"job_id": "...", "poll_url": "/api/v1/ocr/jobs/..."}}</pre>
+            </details>
+          </div>
+        </div>
+        <div class="api-card reveal" style="--d:2">
+          <div class="ac-head"><span class="method get">GET</span><span class="path">/api/v1/ocr/jobs/{job_id}</span></div>
+          <div class="body">
+            <p>轮询任务状态：queued / running / done / failed，携带进度百分比、阶段提示与最终结果。</p>
+            <details class="example"><summary>响应结构</summary>
+              <pre>{"data": {"status": "running",
+  "progress": 42, "stage": "enhance",
+  "message": "变体 bin-otsu 识别中…"}}</pre>
+            </details>
+          </div>
+        </div>
+        <div class="api-card reveal" style="--d:3">
+          <div class="ac-head"><span class="method get">GET</span><span class="path">/api/v1/health · /api/v1/info</span></div>
+          <div class="body">
+            <p>健康检查与运行信息：引擎加载状态、并发水线、运行中 / 排队数量、依赖版本。</p>
+            <details class="example"><summary>health 字段</summary>
+              <pre>{"ok": true, "max_concurrent": 4,
+ "running": 2, "queued": 1,
+ "detail": "rapidocr(PP-OCRv6)"}</pre>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:16px">
+        <h3>统一响应结构</h3>
+        <div class="schema-strip" id="schema-strip">
+          <span class="c"><b>data.image</b> width · height</span>
+          <span class="c"><b>data.text</b> 全文</span>
+          <span class="c"><b>data.blocks[]</b> 区块 · 文本 · 置信度</span>
+          <span class="c"><b>data.blocks[].lines[]</b> 逐行 · 四点坐标</span>
+          <span class="c"><b>data.stats</b> 耗时分解 · 行数 · backend</span>
+          <span class="c opt">data.strategy — 增强策略</span>
+        </div>
+        <pre id="schema-json" style="display:none"></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container foot-inner">
+      <div>AdOCR · 服务端 <code>ocr_core.py + ocr_service.py</code> · rapidocr / onnxruntime</div>
+      <nav class="foot-links">
+        <a href="#top">返回顶部</a>
+        <a href="#workbench">工作台</a>
+        <a href="#api">API</a>
+      </nav>
+    </div>
+  </footer>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" id="toast-ic"><use href="#i-check"/></svg>
+  <span id="toast-txt"></span>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  /* ============ 工具 ============ */
+  const $  = (s, c = document) => c.querySelector(s);
+  const $$ = (s, c = document) => [...c.querySelectorAll(s)];
+  const fmtMS = v => (v == null ? "—" : (v < 1000 ? Math.round(v) + " ms" : (v/1000).toFixed(2) + " s"));
+  const fmtBytes = n => n < 1024 ? n + " B" : n < 1048576 ? (n/1024).toFixed(1) + " KB" : (n/1048576).toFixed(2) + " MB";
+
+  const state = {
+    base: (localStorage.getItem("adocr.base") || "http://127.0.0.1:8000").replace(/\/+$/, ""),
+    theme: localStorage.getItem("adocr.theme") || "auto",
+    file: null,
+    running: false,
+    job: null,
+    result: null,
+    activeBlock: null,
+  };
+
+  /* ============ 主题 ============ */
+  const html = document.documentElement;
+  function applyTheme() {
+    const resolved = state.theme === "auto"
+      ? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : state.theme;
+    html.dataset.theme = state.theme; /* auto 交由 media 查询决定 */
+    html.style.colorScheme = resolved;
+    $("#theme-btn use").setAttribute("href", resolved === "dark" ? "#i-moon" : "#i-sun");
+  }
+  $("#theme-btn").addEventListener("click", () => {
+    state.theme = state.theme === "dark" ? "light" : state.theme === "light" ? "auto" : "dark";
+    localStorage.setItem("adocr.theme", state.theme);
+    applyTheme();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (state.theme === "auto") applyTheme(); });
+  applyTheme();
+
+  /* ============ Toast ============ */
+  let toastTimer = null;
+  function toast(msg, type) {
+    const t = $("#toast");
+    $("#toast-txt").textContent = msg;
+    $("#toast-ic").innerHTML = `<use href="#${type === "err" ? "i-alert" : "i-check"}"/>`;
+    t.classList.toggle("err", type === "err");
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  /* ============ 服务状态 ============ */
+  async function ping() {
+    const pill = $("#svc-pill");
+    try {
+      const res = await fetch(state.base + "/api/v1/health", { signal: AbortSignal.timeout(3500) });
+      if (!res.ok) throw 0;
+      const j = await res.json();
+      const d = j.data || {};
+      pill.classList.toggle("on", !!d.ok);
+      pill.classList.toggle("off", !d.ok);
+      $("#svc-lbl").textContent = d.ok
+        ? `服务在线 · ${d.running ?? 0} 运行 / ${d.queued ?? 0} 排队`
+        : `服务异常：${(d.detail || "?")}`.slice(0, 40);
+    } catch (e) {
+      const checked = $("#p-base").value.trim();
+      pill.classList.remove("on");
+      pill.classList.add("off");
+      $("#svc-lbl").textContent = checked ? `离线 · 检查 ${checked} 是否已启动` : "服务离线";
+    }
+  }
+  $("#p-base").addEventListener("change", e => {
+    state.base = e.target.value.trim().replace(/\/+$/, "") || "http://127.0.0.1:8000";
+    localStorage.setItem("adocr.base", state.base);
+    $("#p-base").value = state.base;
+    ping();
+  });
+  $("#p-base").value = state.base;
+  ping();
+  setInterval(() => { if (!document.hidden) ping(); }, 20000);
+
+  /* ============ 参数控件关联 ============ */
+  const bindVal = (rangeId, outId) => {
+    const r = $(rangeId);
+    r.addEventListener("input", () => { $(outId).textContent = Number(r.value).toFixed(2); });
+  };
+  bindVal("#p-conf", "#p-conf-val");
+  const $pVars = $("#p-vars");
+  $pVars.addEventListener("input", () => { $("#p-vars-val").textContent = $pVars.value; });
+  $("#p-enhance").addEventListener("change", () => { if ($("#p-enhance").value === "always") toast("已开启 always 增强，识别时间会变长", ""); });
+
+  /* ============ 上传 ============ */
+  const dz = $("#dz"), fi = $("#file-input");
+  dz.addEventListener("click", () => fi.click());
+  dz.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); fi.click(); } });
+  dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+  dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); setFile(e.dataTransfer.files && e.dataTransfer.files[0]); });
+  fi.addEventListener("change", () => setFile(fi.files[0]));
+  $("#clear-file").addEventListener("click", () => setFile(null));
+  const img = $("#preview");
+  function setFile(f) {
+    state.file = f || null;
+    fi.value = "";
+    if (!f) {
+      $("#filebar").classList.remove("show");
+      $("#canvas-wrap").querySelector(".empty-hint").style.display = "";
+      img.removeAttribute("src");
+      return;
+    }
+    $("#fname").textContent = f.name;
+    $("#fmeta").textContent = fmtBytes(f.size);
+    $("#filebar").classList.add("show");
+    $("#canvas-wrap").querySelector(".empty-hint").style.display = "none";
+    const url = URL.createObjectURL(f);
+    img.src = url;
+  }
+
+  /* ============ 模式切换 ============ */
+  let mode = "sync";
+  $("#mode-sync").addEventListener("click", () => setMode("sync"));
+  $("#mode-async").addEventListener("click", () => setMode("async"));
+  function setMode(m) {
+    mode = m;
+    $("#mode-sync").classList.toggle("active", m === "sync");
+    $("#mode-async").classList.toggle("active", m === "async");
+  }
+
+  /* ============ Tabs ============ */
+  const tabs = $$("#tabs .tab");
+  tabs.forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
+  function setTab(name) {
+    tabs.forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+    $$(".tab-view").forEach(v => v.classList.toggle("active", v.id === "view-" + name));
+  }
+
+  /* ============ 运行 ============ */
+  const runbar = $("#runbar"), fill = $("#fill"), hint = $("#run-hint"), btnRun = $("#btn-run");
+  const STAGES = ["排队中…", "解码图片", "尺寸规整", "文字检测", "识别渲染", "版面分析", "拼装 JSON"];
+  let stageTimer = null, pollTimer = null, tick = 0, t0 = 0;
+
+  function buildParams() {
+    return JSON.stringify({
+      enhance_mode: $("#p-enhance").value,
+      read_mode: $("#p-readmode").value,
+      layout_mode: $("#p-layout").value,
+      min_confidence: Number($("#p-conf").value),
+      max_variants: Number($("#p-vars").value),
+    });
+  }
+  function buildForm() {
+    const fd = new FormData();
+    fd.append("file", state.file, state.file.name);
+    fd.append("params", buildParams());
+    return fd;
+  }
+
+  async function startRun() {
+    if (!state.file) { toast("请先上传一张图片", "err"); return; }
+    if (state.running) { toast("已有任务进行中，请先取消", "err"); return; }
+    state.running = true; state.result = null;
+    btnRun.disabled = true;
+    runbar.classList.add("show");
+    hint.textContent = "启动中…";
+    setIndeterminate(true);
+    $( "#result-meta").textContent = "";
+    t0 = performance.now();
+    tick = 0;
+    stageTimer = setInterval(() => {
+      if (!state.running) return;
+      tick++;
+      hint.textContent = `${STAGES[tick % STAGES.length]} · ${((performance.now() - t0)/1000).toFixed(1)}s`;
+    }, 700);
+    try {
+      if (mode === "async") await runAsync();
+      else await runSync();
+    } catch (e) {
+      toast(e && e.name === "AbortError" ? "任务已取消" : (e.message || "识别失败"), e && e.name === "AbortError" ? "" : "err");
+      setIndeterminate(false);
+      fill.style.width = "0%";
+    } finally {
+      clearInterval(stageTimer); stageTimer = null;
+      clearTimeout(pollTimer); pollTimer = null;
+      state.running = false;
+      btnRun.disabled = false;
+      setTimeout(() => { if (!state.running) runbar.classList.remove("show"); }, 400);
+    }
+  }
+
+  function setIndeterminate(on) {
+    $(".rail").classList.toggle("indet", on);
+    if (!on) { $(".rail").classList.remove("indet"); fill.style.width = "0%"; }
+  }
+
+  async function runSync() {
+    const ctrl = new AbortController();
+    state.cancel = () => ctrl.abort("cancel");
+    const res = await fetch(state.base + "/api/v1/ocr", {
+      method: "POST", body: buildForm(), signal: ctrl.signal,
+    });
+    const body = await res.json().catch(() => ({ code: -1, message: "响应不是合法 JSON" }));
+    if (body.code !== 0) throw new Error(body.message || `HTTP ${res.status}`);
+    renderResult(body.data);
+  }
+
+  async function runAsync() {
+    let stopped = false;
+    state.cancel = () => { stopped = true; };
+    const res = await fetch(state.base + "/api/v1/ocr/async", { method: "POST", body: buildForm() });
+    const created = await res.json();
+    if (created.code !== 0) throw new Error(created.message || `HTTP ${res.status}`);
+    const jobId = (created.data || {}).job_id;
+    if (!jobId) throw new Error("后端未返回 job_id");
+    while (!stopped) {
+      await new Promise(r => { pollTimer = setTimeout(r, 700); });
+      const r = await fetch(`${state.base}/api/v1/ocr/jobs/${jobId}`);
+      const j = await r.json();
+      const d = j.data || {};
+      setIndeterminate(false);
+      fill.style.width = `${d.progress || 0}%`;
+      hint.textContent = `${Math.round(d.progress || 0)}% · ${d.stage || ""} ${d.message || ""}`.trim();
+      if (d.status === "done") { renderResult(d.result); return; }
+      if (d.status === "failed") throw new Error((d.message || "任务失败") + ((d.error && d.error.code) ? ` (${d.error.code})` : ""));
+      if (d.status === "queued" || d.status === "running") continue;
+      throw new Error("未知任务状态: " + d.status);
+    }
+    throw new Error("已取消");
+  }
+
+  $("#btn-run").addEventListener("click", startRun);
+  $("#btn-cancel").addEventListener("click", () => { if (state.cancel) state.cancel(); toast("任务已取消", ""); });
+
+  /* ============ 渲染结果 ============ */
+  function renderResult(data) {
+    state.result = data;
+    $("#result-meta").textContent =
+      `${data.image.width}×${data.image.height} · ${fmtMS(data.stats.elapsed_ms)} · ${data.stats.backend}`;
+    renderText(data);
+    renderJson(data);
+    renderStats(data);
+    renderLayout(data);
+    setTab("layout");
+    setIndeterminate(false);
+    fill.style.width = data.stats ? "100%" : "0%";
+    toast("识别完成", "");
+  }
+
+  function renderText(data) {
+    const el = $("#text-out");
+    const blocks = (data.blocks || []);
+    el.textContent = blocks.length
+      ? blocks.map((b, i) => `[${String(i).padStart(2, "0")}] ${b.text}`).join("\n\n")
+      : "(未识别到文字)";
+  }
+
+  function renderJson(data) {
+    const el = $("#pre-json");
+    // 精简重复字段，保留完整线条坐标结构不变，保持可复制
+    const slim = {
+      image: data.image,
+      strategy: data.strategy,
+      text: data.text,
+      blocks: (data.blocks || []).map(b => ({
+        index: b.index, type: b.type, bbox: b.bbox,
+        confidence: b.confidence, text: b.text, lines: b.lines,
+      })),
+      stats: data.stats,
+    };
+    el.textContent = JSON.stringify(slim, null, 2);
+  }
+
+  function renderStats(data) {
+    const grid = $("#stat-grid");
+    const s = data.stats || {};
+    const t = (data.text || "").replace(/\s+/g, "");
+    const items = [
+      ["耗时", fmtMS(s.elapsed_ms)],
+      ["行数", s.n_lines ?? "—"],
+      ["区块", s.n_blocks ?? "—"],
+      ["文字量", t ? t.length + " 字" : "—"],
+      ["引擎", s.backend || "—"],
+      ["策略", data.strategy || "direct"],
+    ];
+    grid.innerHTML = items.map(([k, v]) =>
+      `<div class="stat"><div class="v">` + (v == null ? "—" : v) + `</div><div class="k">${esc(k)}</div></div>`
+    ).join("");
+    const stepsBlock = $("#step-mini-block");
+    const sm = s.steps_ms || {};
+    const names = { infer_direct_ms: "原图识别", infer_bin_otsu_ms: "Otsu 二值", infer_bin_adaptive_ms: "自适应二值", infer_clahe_ms: "CLAHE", infer_bin_otsu_invert_ms: "反色二值", infer_sharpen_ms: "锐化" };
+    const rows = Object.entries(sm).map(([k, v]) => [names[k] || k, v]);
+    if (!rows.length) rows.push(["infer_direct_ms", s.elapsed_ms]);
+    const max = Math.max(...rows.map(r => r[1]), 1);
+    stepsBlock.innerHTML = rows.map(([k, v]) =>
+      `<div class="step-mini"><span class="nm">${esc(k)}</span><span class="bar"><i style="width:${Math.max(2, v/max*100).toFixed(1)}%"></i></span><span class="tm">${fmtMS(v)}</span></div>`
+    ).join("");
+  }
+
+  function renderLayout(data) {
+    const wrap = $("#canvas-wrap"), ovr = $("#overlay");
+    const empty = $("#empty-hint");
+    const blocks = data.blocks || [];
+    empty.style.display = blocks.length ? "none" : "";
+    const W = data.image.width, H = data.image.height;
+    ovr.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    ovr.innerHTML = blocks.map((b, i) => {
+      const [x0, y0, x1, y1] = b.bbox;
+      return `<g data-block="${i}" class="blk">
+        <rect class="overlay-box" x="${x0}" y="${y0}" width="${Math.max(0, x1 - x0)}" height="${Math.max(0, y1 - y0)}" rx="2"/>
+        <text class="overlay-num" x="${x0 + 5}" y="${y0 + 14}">${i + 1}</text>
+      </g>`;
+    }).join("");
+    const list = $("#block-list");
+    list.innerHTML = "";
+    blocks.forEach((b, i) => {
+      const el = document.createElement("button");
+      el.className = "block-item";
+      el.type = "button";
+      el.innerHTML = `<span class="b-idx">${String(i + 1).padStart(2, "0")}</span>
+        <span class="bt"></span><span class="bm">${esc(b.type)} · ${(b.confidence).toFixed(2)}</span>`;
+      el.querySelector(".bt").textContent = b.text || "(空白)";
+      el.addEventListener("click", () => highlightBlock(i));
+      list.appendChild(el);
+    });
+  }
+
+  function highlightBlock(i) {
+    state.activeBlock = i;
+    $$("#overlay .blk").forEach((g, idx) => g.classList.toggle("hot", idx === i));
+    $$("#block-list .block-item").forEach((el, idx) => el.classList.toggle("active", idx === i));
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+
+  /* ============ 复制 ============ */
+  document.addEventListener("click", async e => {
+    const btn = e.target.closest("[data-copy]");
+    if (!btn) return;
+    const pre = btn.dataset.copy === "json" ? $("#pre-json") : null;
+    if (!pre) return;
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      btn.classList.add("done");
+      btn.querySelector("span").textContent = "已复制";
+      setTimeout(() => { btn.classList.remove("done"); btn.querySelector("span").textContent = "复制"; }, 1600);
+    } catch (err) {
+      toast("复制失败，请手动选择", "err");
+    }
+  });
+
+  /* ============ 显现动画 (IntersectionObserver, 不监听滚动) ============ */
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
+    });
+  }, { threshold: 0.12 });
+  $$(".reveal").forEach(el => io.observe(el));
+})();
+</script>
+</body>
+</html>

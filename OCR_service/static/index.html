@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>广告图片文字识别</title>
+<style>
+  :root{
+    --brand:#2563eb; --brand-2:#3b82f6; --bg:#f1f5f9; --card:#ffffff;
+    --text:#0f172a; --muted:#64748b; --line:#e2e8f0; --ok:#16a34a; --warn:#b45309;
+    --err:#dc2626; --radius:14px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  body{padding-bottom:env(safe-area-inset-bottom);}
+  header{background:linear-gradient(135deg,var(--brand),var(--brand-2)); color:#fff;
+    padding:16px 16px calc(16px + env(safe-area-inset-top)); position:sticky; top:0; z-index:5;}
+  header h1{font-size:18px; font-weight:600;}
+  header p{font-size:12px; opacity:.9; margin-top:2px;}
+  .wrap{max-width:760px; margin:0 auto; padding:14px 14px 40px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(15,23,42,.06);}
+  .dropzone{border:2px dashed var(--brand-2); border-radius:var(--radius); min-height:150px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:8px; color:var(--muted); text-align:center; cursor:pointer; padding:20px;
+    transition:all .15s; background:#f8fafc;}
+  .dropzone.drag{background:#eff6ff; border-color:var(--brand); transform:scale(1.01);}
+  .dropzone .big{font-size:38px; line-height:1;}
+  .dropzone .tip{font-size:13px;}
+  .dropzone .sub{font-size:12px; opacity:.8;}
+  #previewWrap{margin-top:12px; display:none;}
+  #previewWrap img{max-width:100%; max-height:300px; border-radius:10px; border:1px solid var(--line); display:block; margin:0 auto;}
+  #status{display:none; align-items:center; gap:10px; padding:14px 16px;}
+  #status .spinner{width:18px; height:18px; border:3px solid var(--line); border-top-color:var(--brand);
+    border-radius:50%; animation:spin .8s linear infinite; flex:none;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .error{display:none; background:#fef2f2; border:1px solid #fecaca; color:var(--err);
+    border-radius:var(--radius); padding:12px 14px; font-size:13px; word-break:break-all;}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;}
+  .chip{background:#eff6ff; color:var(--brand); border:1px solid #bfdbfe; border-radius:999px;
+    padding:3px 10px; font-size:12px;}
+  .chip.cache{background:#ecfdf5; color:var(--ok); border-color:#a7f3d0;}
+  h2{font-size:15px; margin:14px 0 8px; color:#334155;}
+  pre#fulltext{white-space:pre-wrap; word-break:break-word; font-size:13.5px; line-height:1.7;
+    background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:12px; max-height:260px; overflow:auto;}
+  #canvasWrap{overflow:auto; border:1px solid var(--line); border-radius:10px; background:#f8fafc;}
+  canvas{display:block; width:100%; height:auto;}
+  table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  th,td{border-bottom:1px solid var(--line); padding:7px 6px; text-align:left; vertical-align:top;}
+  th{color:var(--muted); font-weight:500; white-space:nowrap;}
+  .type{color:var(--brand); font-weight:600;}
+  .btn{display:inline-block; border:none; border-radius:10px; padding:9px 16px; font-size:14px;
+    background:var(--brand); color:#fff; cursor:pointer;}
+  .btn.secondary{background:#fff; color:var(--brand); border:1px solid var(--line);}
+  .actions{display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:12px;}
+  .cfg-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; align-items:start;}
+  .cfg-grid label{display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--muted);}
+  .cfg-grid select,.cfg-grid input[type=number]{border:1px solid var(--line); border-radius:8px;
+    padding:8px 10px; font-size:14px; color:var(--text); background:#fff; width:100%;}
+  .cfg-grid .hint{font-size:11px; opacity:.75; line-height:1.5;}
+  .cfg-grid .chk{flex-direction:row; align-items:center; gap:6px; font-size:13px;
+    color:var(--text); cursor:pointer; min-height:38px; justify-content:flex-start;}
+  .cfg-grid .chk input{width:auto; flex:none;}
+  .cfg-adv{margin-top:12px; border-top:1px dashed var(--line); padding-top:10px;}
+  .cfg-adv summary{cursor:pointer; font-size:13px; color:var(--brand); font-weight:500;
+    user-select:none; outline:none;}
+  .cfg-adv .adv-grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:10px;}
+  @media(max-width:540px){ .cfg-grid,.cfg-adv .adv-grid{grid-template-columns:1fr;} }
+  #resultCard{display:none;}
+  footer{color:var(--muted); font-size:12px; text-align:center; padding:8px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>📷 广告图片文字识别</h1>
+  <p>上传广告图，输出文字（JSON），手机上也能用</p>
+</header>
+
+<div class="wrap">
+  <!-- 上传区 -->
+  <section class="card">
+    <div class="dropzone" id="dropZone">
+      <div class="big">＋</div>
+      <div class="tip">点击选择图片，或直接拖入图片</div>
+      <div class="sub">支持 JPG / PNG / WebP，单张 ≤10MB</div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" hidden>
+    <div id="previewWrap"><img id="preview" alt="预览"></div>
+    <div class="actions">
+      <button class="btn" id="btnRun" disabled>开始识别</button>
+      <button class="btn secondary" id="btnClear" style="display:none">重新选择</button>
+    </div>
+  </section>
+
+  <!-- 识别参数 -->
+  <section class="card" id="cfgCard">
+    <h2>识别参数</h2>
+    <div class="cfg-grid">
+      <label>识别模式
+        <select id="selMode"></select>
+        <span class="hint">structure=版面分析（复杂排版推荐）；text=纯文本（更快）</span>
+      </label>
+      <label>预处理（艺术字 / 花体字）
+        <select id="selPreproc"></select>
+        <span class="hint">auto=自动择优；otsu / adaptive / fixed 为二值化增强</span>
+      </label>
+    </div>
+    <details class="cfg-adv">
+      <summary>高级设置（模型档位 / 语言 / 置信度 / 排序）</summary>
+      <div class="adv-grid">
+        <label>模型档位
+          <select id="selModel"></select>
+          <span class="hint">server=精度优先；mobile=轻量模型，手机端更快</span>
+        </label>
+        <label>识别语言
+          <select id="selLang"></select>
+        </label>
+        <label>置信度阈值（min-confidence）
+          <input type="number" id="numConf" min="0" max="1" step="0.05" value="0">
+        </label>
+        <label class="chk"><input type="checkbox" id="chkSort" checked>按阅读顺序排序输出</label>
+      </div>
+    </details>
+  </section>
+
+  <!-- 状态 -->
+  <section class="card" id="status">
+    <div class="spinner"></div>
+    <div id="statusText">正在识别…（首次运行需加载模型，可能需 1~3 分钟，请耐心等待）</div>
+  </section>
+
+  <div class="error" id="errorBox"></div>
+
+  <!-- 结果 -->
+  <section class="card" id="resultCard">
+    <h2>识别结果</h2>
+    <div class="chips" id="chips"></div>
+    <h2>全文文字</h2>
+    <pre id="fullText"></pre>
+    <h2>图片标注（点击图片可放大）</h2>
+    <div id="canvasWrap"><canvas id="canvas"></canvas></div>
+    <h2>文字块明细</h2>
+    <table id="blockTable">
+      <thead><tr><th>#</th><th>类型</th><th>文本</th><th>坐标</th><th>置信度</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="actions">
+      <button class="btn secondary" id="btnJson">复制 JSON</button>
+      <button class="btn" id="btnAgain">识别另一张</button>
+    </div>
+  </section>
+
+  <footer>后端：PaddleOCR / PPStructure ｜ 同一张图再次识别会命中缓存秒回</footer>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const dropZone = $('dropZone'), fileInput = $('fileInput'), preview = $('preview'),
+        previewWrap = $('previewWrap'), btnRun = $('btnRun'), btnClear = $('btnClear'),
+        statusCard = $('status'), statusText = $('statusText'), errorBox = $('errorBox'),
+        resultCard = $('resultCard'), canvas = $('canvas'), ctx = canvas.getContext('2d');
+
+  let currentFile = null, currentData = null, currentUrl = null;
+
+  /* ---------- 识别参数：从 /config 读默认值填充下拉框 ---------- */
+  const FALLBACK_CFG = {
+    mode: 'text', model_level: 'mobile', preprocess: 'auto', lang: 'ch',
+    min_confidence: 0, sort_blocks: true
+  };
+  async function initConfig() {
+    let cfg = FALLBACK_CFG;
+    try {
+      const resp = await fetch('/config');
+      if (resp.ok) cfg = await resp.json();
+    } catch (e) { /* 后端暂不可用就用内置默认值 */ }
+    fillSelect($('selMode'),
+      (cfg.choices && cfg.choices.mode) || ['structure', 'text'], cfg.mode);
+    fillSelect($('selPreproc'),
+      (cfg.choices && cfg.choices.preprocess) || ['auto', 'none', 'otsu', 'adaptive', 'fixed'],
+      cfg.preprocess);
+    fillSelect($('selModel'),
+      (cfg.choices && cfg.choices.model_level) || ['server', 'mobile'], cfg.model_level);
+    fillSelect($('selLang'),
+      (cfg.choices && cfg.choices.lang) || ['ch', 'en', 'chinese_cht', 'japan', 'korean', 'latin'],
+      cfg.lang);
+    $('numConf').value = (cfg.min_confidence != null) ? cfg.min_confidence : 0;
+    $('chkSort').checked = !!cfg.sort_blocks;
+  }
+  function fillSelect(el, options, value) {
+    el.innerHTML = '';
+    (options || []).forEach(v => {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v; el.appendChild(o);
+    });
+    if (value != null && options.indexOf(value) >= 0) el.value = value;
+  }
+  initConfig();
+
+  /* ---------- 选择与预览 ---------- */
+  dropZone.addEventListener('click', () => fileInput.click());
+  ['dragenter','dragover'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev => dropZone.addEventListener(ev, e => { e.preventDefault(); dropZone.classList.remove('drag'); }));
+  dropZone.addEventListener('drop', e => { const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) pick(f); });
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) pick(fileInput.files[0]); });
+
+  function pick(file) {
+    if (!file.type.startsWith('image/')) { showError('请选择图片文件'); return; }
+    if (file.size > 10 * 1024 * 1024) { showError('图片超过 10MB，请压缩后重试'); return; }
+    hideError();
+    currentFile = file;
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
+    currentUrl = URL.createObjectURL(file);
+    preview.src = currentUrl;
+    previewWrap.style.display = 'block';
+    btnRun.disabled = false;
+    btnClear.style.display = '';
+    resultCard.style.display = 'none';
+  }
+
+  function reset() {
+    currentFile = null;
+    fileInput.value = '';
+    previewWrap.style.display = 'none';
+    btnRun.disabled = true;
+    btnClear.style.display = 'none';
+    resultCard.style.display = 'none';
+    statusCard.style.display = 'none';
+  }
+
+  btnClear.addEventListener('click', reset);
+  $('btnAgain').addEventListener('click', reset);
+
+  /* ---------- 提交识别 ---------- */
+  btnRun.addEventListener('click', async () => {
+    if (!currentFile) return;
+    hideError();
+    resultCard.style.display = 'none';
+    showStatus('上传并识别中…（首次运行或切换模式/模型档位时需加载模型，请耐心等待）');
+    btnRun.disabled = true;
+
+    const fd = new FormData();
+    fd.append('file', currentFile, currentFile.name);
+    fd.append('mode', $('selMode').value);
+    fd.append('preprocess', $('selPreproc').value);
+    fd.append('model_level', $('selModel').value);
+    fd.append('lang', $('selLang').value);
+    fd.append('min_confidence', $('numConf').value);
+    fd.append('sort', $('chkSort').checked ? '1' : '0');
+    try {
+      const resp = await fetch('/ocr', { method: 'POST', body: fd });
+      const data = await resp.json();
+      if (!resp.ok || data.success === false) {
+        showError((data.detail || data.error || '识别失败') + '（请查看后端日志）');
+        return;
+      }
+      render(data);
+    } catch (err) {
+      showError('网络错误：' + err.message);
+    } finally {
+      hideStatus(); btnRun.disabled = false;
+    }
+  });
+
+  /* ---------- 渲染结果 ---------- */
+  function render(data) {
+    currentData = data;
+    const chips = $('chips');
+    chips.innerHTML = '';
+    const mkChip = (label, cls) => { const s = document.createElement('span'); s.className = 'chip ' + (cls||''); s.textContent = label; chips.appendChild(s); };
+    mkChip('引擎:' + (data.engine || '-'));
+    mkChip('模型:' + (data.model_level || '-'));
+    mkChip('模式:' + (data.mode || '-'));
+    mkChip('预处理:' + (data.preprocess || '-'));
+    mkChip('语言:' + (data.lang || '-'));
+    if (data.cached) mkChip('缓存命中 ✓', 'cache');
+    mkChip('耗时:' + (data.elapsed_ms!=null ? (data.elapsed_ms/1000).toFixed(1)+'s' : '?s'));
+    mkChip('块数:' + (data.line_count ?? 0));
+
+    $('fullText').textContent = data.text || '（未识别到文字）';
+
+    drawBoxes(data);
+    renderTable(data.blocks || []);
+
+    resultCard.style.display = 'block';
+    resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function drawBoxes(data) {
+    if (!currentUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 1000 / img.naturalWidth);  // 显示上限，避免画布过大
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      const g = canvas.getContext('2d');
+      g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      (data.blocks || []).forEach(b => {
+        const [x1,y1,x2,y2] = b.bbox || [0,0,0,0];
+        const sx = canvas.width / img.naturalWidth;
+        const sy = canvas.height / img.naturalHeight;
+        g.strokeStyle = '#2563eb'; g.lineWidth = 2;
+        g.strokeRect(x1*sx, y1*sy, (x2-x1)*sx, (y2-y1)*sy);
+        g.fillStyle = 'rgba(37,99,235,.12)';
+        g.fillRect(x1*sx, y1*sy, (x2-x1)*sx, (y2-y1)*sy);
+        const label = (b.type||'text') + ' ' + (b.text||'').slice(0,12);
+        g.font = '11px sans-serif';
+        const tw = g.measureText(label).width;
+        g.fillStyle = 'rgba(37,99,235,.9)';
+        g.fillRect(x1*sx, Math.max(0,y1*sy-16), tw+6, 14);
+        g.fillStyle = '#fff';
+        g.fillText(label, x1*sx+3, Math.max(11,y1*sy-5));
+      });
+    };
+    img.src = currentUrl;
+  }
+
+  function renderTable(blocks) {
+    const tbody = $('blockTable').querySelector('tbody');
+    tbody.innerHTML = '';
+    (blocks || []).forEach((b, i) => {
+      const tr = document.createElement('tr');
+      const td = (txt) => { const d = document.createElement('td'); d.textContent = txt==null ? '-' : txt; return d; };
+      tr.appendChild(td(i+1));
+      tr.appendChild(td(b.type));
+      const t = document.createElement('td'); t.textContent = b.text||''; tr.appendChild(t);
+      tr.appendChild(td(Array.isArray(b.bbox) && b.bbox.length===4 ? b.bbox.map(v=>Math.round(v)).join(', ') : '-'));
+      tr.appendChild(td(b.confidence!=null ? b.confidence.toFixed(3) : '-'));
+      tbody.appendChild(tr);
+    });
+    if (!blocks || !blocks.length) {
+      const tr = document.createElement('tr');
+      const d = document.createElement('td'); d.colSpan = 5; d.textContent = '无'; tbody.appendChild(tr);
+    }
+  }
+
+  $('btnJson').addEventListener('click', async () => {
+    const txt = JSON.stringify(currentData, null, 2);
+    try { await navigator.clipboard.writeText(txt); alert('JSON 已复制'); }
+    catch { prompt('复制 JSON：', txt); }
+  });
+
+  /* ---------- 状态/错误 ---------- */
+  function showStatus(msg) { statusText.textContent = msg; statusCard.style.display = 'flex'; }
+  function hideStatus() { statusCard.style.display = 'none'; }
+  function showError(msg) { errorBox.textContent = msg; errorBox.style.display = 'block'; }
+  function hideError() { errorBox.style.display = 'none'; }
+})();
+</script>
+</body>
+</html>
