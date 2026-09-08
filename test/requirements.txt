@@ -1,8 +1,8 @@
 # ============ 广告图 OCR 服务 依赖清单 ============
 # 安装:  pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-# 已在 fukesong 环境验证: rapidocr 3.9.2 + onnxruntime 1.29.0 + Python 3.11
+# 已在 fukesong 环境验证: rapidocr 3.9.2(PP-OCRv6) + onnxruntime 1.29.0 + Python 3.11
 
-# --- OCR 引擎（核心，自带轻量 PP-OCRv5 模型，自动引入 onnxruntime/opencv/numpy/Pillow）---
+# --- OCR 引擎（核心，自带轻量 PP-OCRv6 模型，自动引入 onnxruntime/opencv/numpy/Pillow）---
 rapidocr>=2.0,<4.0
 
 # --- 推理/math/图像（一般由 rapidocr 自动安装，这里显式列出便于排查）---
@@ -22,3 +22,5 @@ tqdm>=4.60
 
 # --- 可选 GPU 加速（有 NVIDIA 显卡时才需要，二选一替代 onnxruntime）---
 # onnxruntime-gpu>=1.17
+
+# --- web/index.html 为单文件零依赖前端（后端自动挂载），无需额外安装 ---
