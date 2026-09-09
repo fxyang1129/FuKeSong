@@ -12,6 +12,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import dataclasses
+import sys as _sys
+from pathlib import Path as _PathLib
+
+# 项目内联依赖目录（pip install --target libs 安装的音视频依赖，避免污染系统环境）
+_LIBS_DIR = _PathLib(__file__).resolve().parent / "libs"
+if _LIBS_DIR.is_dir():
+    _sys.path.insert(0, str(_LIBS_DIR))
 import json
 import logging
 import os
@@ -27,6 +34,21 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+from asr_core import (
+    ASRError,
+    ASRBackendMissing,
+    ASRLoadError,
+    ASRTimeoutError,
+    ASRPool,
+)
+from media_utils import (
+    AUDIO_EXTS,
+    VIDEO_EXTS,
+    MediaDecodeError,
+    decode_audio_to_wav,
+)
+from video_core import recognize_video
 
 from ocr_core import (
     OcrBackendMissing,
@@ -51,6 +73,12 @@ QUEUE_TIMEOUT = float(os.getenv("OCR_QUEUE_TIMEOUT", "30"))
 RUN_TIMEOUT = float(os.getenv("OCR_TIMEOUT", "90"))
 JOB_TTL = float(os.getenv("OCR_JOB_TTL", "1800"))
 MAX_JOBS = int(os.getenv("OCR_MAX_JOBS", "1000"))
+
+# ---------- 音视频（新功能）配置 ----------
+MEDIA_MAX_MB = float(os.getenv("MEDIA_MAX_MB", "60"))
+ASR_MAX_CONCURRENCY = max(1, int(os.getenv("ASR_MAX_CONCURRENCY", "2")))
+ASR_QUEUE_TIMEOUT = float(os.getenv("ASR_QUEUE_TIMEOUT", "30"))
+VIDEO_MAX_CONCURRENT = max(1, int(os.getenv("VIDEO_MAX_CONCURRENT", "2")))
 
 _BASE_CONFIG = OcrConfig.from_env()
 
@@ -191,12 +219,88 @@ class OcrPool:
 
 POOL = OcrPool(_BASE_CONFIG)
 
+# 视频抽帧 OCR 使用更快的配置（关掉花字增强，避免每帧多遍推理）
+_FRAME_CFG = dataclasses.replace(
+    _BASE_CONFIG,
+    enhance_mode="never",
+    max_variants=0,
+    min_confidence=0.3,
+)
+
+_ASR_POOL: Optional[ASRPool] = None
+_ASR_POOL_LOCK = threading.Lock()
+_VIDEO_SEM = threading.BoundedSemaphore(VIDEO_MAX_CONCURRENT)
+
+
+def _asr_pool() -> ASRPool:
+    global _ASR_POOL
+    if _ASR_POOL is None:
+        with _ASR_POOL_LOCK:
+            if _ASR_POOL is None:
+                _ASR_POOL = ASRPool(max_concurrent=ASR_MAX_CONCURRENCY, queue_timeout=ASR_QUEUE_TIMEOUT)
+    return _ASR_POOL
+
+
+def _validate_media(filename: Optional[str], size: int, allowed: set, label: str) -> None:
+    if size <= 0:
+        raise ValueError("上传文件为空")
+    if size > int(MEDIA_MAX_MB * 1024 * 1024):
+        raise ValueError(f"文件超过大小限制（{MEDIA_MAX_MB:.0f}MB）")
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in allowed:
+        raise ValueError(f"不支持的{label}格式: {ext or '?'}，支持: {sorted(allowed)}")
+
+
+def _parse_media_params(raw: Optional[str]) -> Dict[str, Any]:
+    """params JSON → 白名单字段（lang / max_frames / min_text_chars / force_frames）。"""
+    out: Dict[str, Any] = {"lang": "auto"}
+    if not raw or not raw.strip():
+        return out
+    try:
+        d = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"params 不是合法 JSON: {e}") from e
+    if not isinstance(d, dict):
+        raise ValueError("params 必须是 JSON 对象")
+    lang = str(d.get("lang") or "auto")
+    if lang not in ("auto", "zh", "en"):
+        raise ValueError(f"参数 lang 取值非法: {lang}（auto/zh/en）")
+    out["lang"] = lang
+    if "max_frames" in d:
+        v = int(d["max_frames"])
+        if not 1 <= v <= 8:
+            raise ValueError("max_frames 需在 1~8")
+        out["max_frames"] = v
+    if "min_text_chars" in d:
+        v = int(d["min_text_chars"])
+        if v < 0:
+            raise ValueError("min_text_chars 不能为负")
+        out["min_text_chars"] = v
+    if "force_frames" in d:
+        out["force_frames"] = bool(d["force_frames"])
+    return out
+
+
+def _run_video(raw: bytes, filename: str, params: Dict[str, Any], progress: Optional[Callable] = None) -> Dict[str, Any]:
+    """视频识别（抽音频 ASR → 不够则抽帧 OCR），受独立并发池限制。"""
+    if not _VIDEO_SEM.acquire(timeout=ASR_QUEUE_TIMEOUT):
+        raise ServiceBusyError("视频任务繁忙：排队超时，请稍后重试")
+    try:
+        return recognize_video(
+            raw, filename, params,
+            asr_run=lambda w, l: _asr_pool().run(w, l),
+            ocr_run=lambda img: POOL.run(img, _FRAME_CFG, None),
+            progress=progress,
+        )
+    finally:
+        _VIDEO_SEM.release()
+
 # ---------------- 异步任务存储 ----------------
 JOB_LOCK = threading.Lock()
 JOBS: Dict[str, Dict[str, Any]] = {}
 
 
-def create_job(filename: str) -> str:
+def create_job(filename: str, kind: str = "ocr") -> str:
     job_id = uuid.uuid4().hex
     with JOB_LOCK:
         if len(JOBS) >= MAX_JOBS:
@@ -205,6 +309,7 @@ def create_job(filename: str) -> str:
                 JOBS.pop(k, None)
         JOBS[job_id] = {
             "job_id": job_id,
+            "kind": kind,
             "file_name": filename,
             "status": "queued",   # queued / running / done / failed
             "progress": 0,
@@ -281,16 +386,41 @@ def _validate_upload(filename: Optional[str], size: int) -> None:
         raise ValueError(f"不支持的图片格式: {ext}，支持: {sorted(ALLOWED_EXT)}")
 
 
-def _execute_job(job_id: str, raw: bytes, filename: str, cfg: OcrConfig) -> None:
-    """后台线程执行异步任务，并实时回写进度。"""
+def _execute_job(
+    job_id: str,
+    raw: bytes,
+    filename: str,
+    cfg: Optional[OcrConfig],
+    kind: str = "ocr",
+    params: Optional[Dict[str, Any]] = None,
+) -> None:
+    """后台线程执行异步任务（ocr / asr / video），并实时回写进度。"""
+
+    def prog(p: int, s: str, m: str) -> None:
+        update_job(job_id, progress=p, stage=s, message=m)
+
     try:
         update_job(job_id, status="running", stage="queue", message="任务开始")
-        data = POOL.run(
-            raw,
-            config=cfg,
-            progress=lambda p, s, m: update_job(job_id, progress=p, stage=s, message=m),
-        )
+        if kind == "asr":
+            wav_bytes, dur = decode_audio_to_wav(raw, filename)
+            prog(2, "asr", "模型转写中…")
+            data = _asr_pool().run(wav_bytes, (params or {}).get("lang", "auto"))
+            data["dur_audio"] = round(dur, 2)
+        elif kind == "video":
+            data = _run_video(raw, filename, params or {}, progress=prog)
+        else:
+            data = POOL.run(raw, config=cfg or _BASE_CONFIG, progress=prog)
         update_job(job_id, status="done", progress=100, stage="done", message="完成", result=data)
+    except MediaDecodeError as e:
+        update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 40002})
+    except ASRBackendMissing as e:
+        update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 50302})
+    except ASRLoadError as e:
+        update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 50303})
+    except ASRTimeoutError as e:
+        update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 50304})
+    except ASRError as e:
+        update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 50003})
     except ServiceBusyError as e:
         update_job(job_id, status="failed", stage="error", message=str(e), error={"code": 50300})
     except OcrTimeoutError as e:
@@ -341,7 +471,15 @@ def info() -> JSONResponse:
         {
             "config": dataclasses.asdict(_BASE_CONFIG),
             "versions": versions,
-            "endpoints": ["/api/v1/ocr", "/api/v1/ocr/async", "/api/v1/ocr/jobs/{job_id}"],
+            "endpoints": [
+                "/api/v1/ocr",
+                "/api/v1/ocr/async",
+                "/api/v1/asr",
+                "/api/v1/asr/async",
+                "/api/v1/video",
+                "/api/v1/video/async",
+                "/api/v1/jobs/{job_id}",
+            ],
         },
     )
 
@@ -392,7 +530,7 @@ async def ocr_async(
     job_id = create_job(file.filename or "")
     try:
         loop = asyncio.get_running_loop()
-        loop.run_in_executor(None, _execute_job, job_id, raw, file.filename or "", cfg)
+        loop.run_in_executor(None, _execute_job, job_id, raw, file.filename or "", cfg, "ocr")
     except Exception as e:  # noqa: BLE001
         return _resp(50002, f"任务创建失败: {e}", status_code=500)
     return _resp(0, "任务已创建", {"job_id": job_id, "poll_url": f"/api/v1/ocr/jobs/{job_id}"})
@@ -405,6 +543,135 @@ def job_status(job_id: str) -> JSONResponse:
     if job is None:
         return _resp(40401, "任务不存在或已过期", status_code=404)
     return _resp(0, "ok", job)
+
+
+@app.get("/api/v1/jobs/{job_id}")
+def job_status_alias(job_id: str) -> JSONResponse:
+    """任务轮询别名（音视频任务与 OCR 共用）。"""
+    return job_status(job_id)
+
+
+# ---------------- 音频识别端 ----------------
+
+
+@app.post("/api/v1/asr")
+async def asr_sync(
+    file: UploadFile = File(...),
+    params: Optional[str] = Form(None),
+) -> JSONResponse:
+    """同步语音转写：上传音频 → 返回文字 + 分段 + 置信度。"""
+    try:
+        raw = await file.read()
+        _validate_media(file.filename or "", len(raw), AUDIO_EXTS, "音频")
+        p = _parse_media_params(params)
+
+        def task() -> Dict[str, Any]:
+            wav_bytes, dur = decode_audio_to_wav(raw, file.filename or "")
+            data = _asr_pool().run(wav_bytes, p["lang"])
+            data["dur_audio"] = round(dur, 2)
+            return data
+
+        data = await run_in_threadpool(task)
+    except ValueError as e:
+        return _resp(40001, str(e), status_code=400)
+    except MediaDecodeError as e:
+        return _resp(40002, str(e), status_code=400)
+    except ASRBackendMissing as e:
+        return _resp(50302, str(e), status_code=503)
+    except ASRLoadError as e:
+        return _resp(50303, str(e), status_code=503)
+    except ASRTimeoutError as e:
+        return _resp(50304, str(e), status_code=503)
+    except ASRError as e:
+        return _resp(50003, str(e), status_code=500)
+    except Exception as e:  # noqa: BLE001
+        logger.exception("asr 处理异常")
+        return _resp(50002, f"内部错误: {e}", status_code=500)
+    return _resp(0, "ok", data)
+
+
+@app.post("/api/v1/asr/async", status_code=200)
+async def asr_async(
+    file: UploadFile = File(...),
+    params: Optional[str] = Form(None),
+) -> JSONResponse:
+    """异步转写：先创建任务，再轮询 /api/v1/ocr/jobs/{job_id}。"""
+    try:
+        raw = await file.read()
+        _validate_media(file.filename or "", len(raw), AUDIO_EXTS, "音频")
+        p = _parse_media_params(params)
+    except ValueError as e:
+        return _resp(40001, str(e), status_code=400)
+    job_id = create_job(file.filename or "", kind="asr")
+    try:
+        loop = asyncio.get_running_loop()
+        loop.run_in_executor(None, _execute_job, job_id, raw, file.filename or "", None, "asr", p)
+    except Exception as e:  # noqa: BLE001
+        return _resp(50002, f"任务创建失败: {e}", status_code=500)
+    return _resp(0, "任务已创建", {"job_id": job_id, "poll_url": f"/api/v1/ocr/jobs/{job_id}"})
+
+
+# ============ 视频相关（音频优先 + 抽帧降级） ============
+
+
+@app.post("/api/v1/video")
+async def video_sync(
+    file: UploadFile = File(...),
+    params: Optional[str] = Form(None),
+) -> JSONResponse:
+    """同步视频识别：优先抽音频转写；文字过少/置信度低时抽帧 OCR 降级。"""
+    try:
+        raw = await file.read()
+        _validate_media(file.filename or "", len(raw), VIDEO_EXTS, "视频")
+        p = _parse_media_params(params)
+    except ValueError as e:
+        return _resp(40001, str(e), status_code=400)
+    try:
+        data = await run_in_threadpool(_run_video, raw, file.filename or "", p, None)
+    except ServiceBusyError as e:
+        return _resp(50300, str(e), status_code=503)
+    except MediaDecodeError as e:
+        return _resp(40002, str(e), status_code=400)
+    except ASRBackendMissing as e:
+        return _resp(50302, str(e), status_code=503)
+    except ASRLoadError as e:
+        return _resp(50303, str(e), status_code=503)
+    except ASRTimeoutError as e:
+        return _resp(50304, str(e), status_code=503)
+    except ASRError as e:
+        return _resp(50003, str(e), status_code=500)
+    except OcrTimeoutError as e:
+        return _resp(50401, str(e), status_code=504)
+    except OcrInputError as e:
+        return _resp(40001, str(e), status_code=400)
+    except OcrBackendMissing as e:
+        return _resp(50301, str(e), status_code=503)
+    except OcrError as e:
+        return _resp(50001, str(e), status_code=500)
+    except Exception as e:  # noqa: BLE001
+        logger.exception("video 处理异常")
+        return _resp(50002, f"内部错误: {e}", status_code=500)
+    return _resp(0, "ok", data)
+
+
+@app.post("/api/v1/video/async", status_code=200)
+async def video_async(
+    file: UploadFile = File(...),
+    params: Optional[str] = Form(None),
+) -> JSONResponse:
+    try:
+        raw = await file.read()
+        _validate_media(file.filename or "", len(raw), VIDEO_EXTS, "视频")
+        p = _parse_media_params(params)
+    except ValueError as e:
+        return _resp(40001, str(e), status_code=400)
+    job_id = create_job(file.filename or "", kind="video")
+    try:
+        loop = asyncio.get_running_loop()
+        loop.run_in_executor(None, _execute_job, job_id, raw, file.filename or "", None, "video", p)
+    except Exception as e:  # noqa: BLE001
+        return _resp(50002, f"任务创建失败: {e}", status_code=500)
+    return _resp(0, "任务已创建", {"job_id": job_id, "poll_url": f"/api/v1/ocr/jobs/{job_id}"})
 
 
 # ---- 前端静态页面（test/web，与后端同源提供，公网隧道可直接打开） ----

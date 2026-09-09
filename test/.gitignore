@@ -3,3 +3,13 @@ __pycache__/
 *.py[cod]
 *.log
 web/*.log
+logs/
+
+# 本地模型缓存/临时文件（不提交 git）
+.cache/
+.tmp/
+
+# 临时测试文件
+_*.wav
+_*.mp4
+_*.txt

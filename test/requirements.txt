@@ -1,6 +1,8 @@
-# ============ 广告图 OCR 服务 依赖清单 ============
+# ============ 广告图 OCR + 音视频识别服务 依赖清单 ============
 # 安装:  pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-# 已在 fukesong 环境验证: rapidocr 3.9.2(PP-OCRv6) + onnxruntime 1.29.0 + Python 3.11
+# 已在 fukesong 环境验证: rapidocr 3.9.2(PP-OCRv6) + onnxruntime 1.29.0 +
+#                         faster-whisper 1.2.1 + av 18.1.0 + ctranslate2 4.8.2 +
+#                         imageio-ffmpeg 0.6.0 + Python 3.11
 
 # --- OCR 引擎（核心，自带轻量 PP-OCRv6 模型，自动引入 onnxruntime/opencv/numpy/Pillow）---
 rapidocr>=2.0,<4.0
@@ -10,6 +12,13 @@ onnxruntime>=1.17,<2.0
 opencv-python-headless>=4.8
 numpy>=1.24,<3.0
 Pillow>=10.0
+
+# --- 音频/视频识别（新功能）---
+# faster-whisper: 语音转写引擎（CTranslate2，CPU 可用；自动引入 av/ctranslate2/huggingface-hub）
+# 首次使用会自动下载模型（默认 base，约 145MB，可设 ASR_MODEL_DIR 指定缓存目录）
+faster-whisper>=1.1,<2.0
+# imageio-ffmpeg: 自带 ffmpeg 二进制，用于音频解码/视频抽帧（无需系统安装 ffmpeg）
+imageio-ffmpeg>=0.5
 
 # --- HTTP 服务层 ---
 fastapi>=0.110,<1.0
