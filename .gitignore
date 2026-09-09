@@ -1,0 +1,5 @@
+# 编辑器本地历史（VS Code Local History），不属于源码
+.history/
+
+# 临时归档
+*.zip

@@ -5,6 +5,9 @@ __pycache__/
 web/*.log
 logs/
 
+# 编辑器本地历史（VS Code Local History）
+.history/
+
 # 本地模型缓存/临时文件（不提交 git）
 .cache/
 .tmp/
