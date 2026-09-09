@@ -2,9 +2,9 @@
 """命令行批量 OCR 工具（进度显示 + JSON 输出）。
 
 示例:
-    python ocr_cli.py sample1.png sample2.jpg --out result.json
-    python ocr_cli.py ads/*.png --enhance always --pretty
-    python ocr_cli.py some_dir --workers 4
+    python tools/ocr_cli.py sample1.png sample2.jpg --out result.json
+    python tools/ocr_cli.py ads/*.png --enhance always --pretty
+    python tools/ocr_cli.py some_dir --workers 4
 """
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ocr_core import (
     OcrBackendMissing,

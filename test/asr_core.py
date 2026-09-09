@@ -14,18 +14,33 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+_ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+_MODELS_DIR = os.path.join(_ROOT_DIR, "models")
+_ASR_MODELS_DIR = os.path.join(_MODELS_DIR, "asr")
+os.makedirs(_ASR_MODELS_DIR, exist_ok=True)
+
 logger = logging.getLogger("asr_core")
 
 # ---------------- 配置（环境变量可覆盖） ----------------
-ASR_MODEL = os.getenv("ASR_MODEL", "small")          # tiny / base / small / medium
+ASR_MODEL = os.getenv("ASR_MODEL", "base")           # tiny / base / small / medium
 ASR_DEVICE = os.getenv("ASR_DEVICE", "auto")          # auto / cpu / cuda
 ASR_COMPUTE = os.getenv("ASR_COMPUTE", "int8")        # int8 / float16 / float32
 ASR_BEAM = int(os.getenv("ASR_BEAM", "1"))            # 波束越小越快
 ASR_LANG = os.getenv("ASR_LANG", "auto")              # auto / zh / en
 ASR_VAD = os.getenv("ASR_VAD", "1") in ("1", "true", "True")               # VAD 过滤静音
-ASR_WORKERS = max(1, int(os.getenv("ASR_WORKERS", "2")))                   # 并发上限
+ASR_WORKERS = max(1, int(os.getenv("ASR_WORKERS", "3")))                   # 并发上限
 ASR_QUEUE_TIMEOUT = float(os.getenv("ASR_QUEUE_TIMEOUT", "30"))
 ASR_RUN_TIMEOUT = float(os.getenv("ASR_RUN_TIMEOUT", "300"))
+ASR_MODEL_DIR = os.getenv("ASR_MODEL_DIR") or _ASR_MODELS_DIR
+# 随程序分发的离线模型目录（优先使用，避免首次调用联网下载）
+ASR_LOCAL_DIR = os.getenv("ASR_LOCAL_DIR") or os.path.join(_ASR_MODELS_DIR, f"faster-whisper-{ASR_MODEL}")
+# CTranslate2 并行：num_workers 让多个转写请求真正并行（默认 1 会把并发请求串行化）
+ASR_NUM_WORKERS = max(1, int(os.getenv("ASR_NUM_WORKERS", str(ASR_WORKERS))))
+# 每个 worker 的 CPU 线程数；0 = 自动按核数/worker 数均分，避免多请求互相抢占
+_ASR_CPU_THREADS_ENV = int(os.getenv("ASR_CPU_THREADS", "0"))
+ASR_CPU_THREADS = _ASR_CPU_THREADS_ENV if _ASR_CPU_THREADS_ENV > 0 else max(
+    1, (os.cpu_count() or 4) // ASR_NUM_WORKERS
+)
 
 
 class ASRError(Exception):
@@ -90,13 +105,26 @@ class ASREngine:
                         device = "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
                     except Exception:  # noqa: BLE001
                         device = "cpu"
+                if os.path.isfile(os.path.join(ASR_LOCAL_DIR, "model.bin")):
+                    model_ref: str = ASR_LOCAL_DIR
+                    download_root = None
+                    source = "local"
+                else:
+                    model_ref = ASR_MODEL
+                    download_root = ASR_MODEL_DIR
+                    source = "download"
                 self._model = WhisperModel(
-                    ASR_MODEL,
+                    model_ref,
                     device=device,
                     compute_type=ASR_COMPUTE,
-                    download_root=os.getenv("ASR_MODEL_DIR") or None,
+                    download_root=download_root,
+                    cpu_threads=ASR_CPU_THREADS,
+                    num_workers=ASR_NUM_WORKERS,
                 )
-                self._model_name = f"faster-whisper({ASR_MODEL}|{device}:{ASR_COMPUTE})"
+                self._model_name = (
+                    f"faster-whisper({ASR_MODEL}|{device}:{ASR_COMPUTE}|{source}"
+                    f"|workers={ASR_NUM_WORKERS},threads={ASR_CPU_THREADS})"
+                )
                 logger.info("ASR 引擎就绪: %s", self._model_name)
             except Exception as exc:  # noqa: BLE001
                 self._load_error = exc

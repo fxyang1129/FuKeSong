@@ -25,8 +25,18 @@ from ocr_layout import (
     join_text,
 )
 
+_ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+_MODELS_DIR = os.path.join(_ROOT_DIR, "models")
+_OCR_MODELS_DIR = os.path.join(_MODELS_DIR, "ocr")
+os.makedirs(_OCR_MODELS_DIR, exist_ok=True)
+
+# onnxruntime 每会话线程数：多请求并发时按核数均分，避免所有请求都抢满 CPU
+_OCR_CONCURRENCY = max(1, int(os.getenv("OCR_MAX_CONCURRENCY", "6")))
+_OCR_THREADS_ENV = int(os.getenv("OCR_CPU_THREADS", "0"))
+_OCR_THREADS = _OCR_THREADS_ENV if _OCR_THREADS_ENV > 0 else max(1, (os.cpu_count() or 4) // _OCR_CONCURRENCY)
+
 # 提前/优先把模型缓存指向项目目录，避免中文用户名主目录带来读写权限问题
-_CACHE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
+_CACHE_DIR = os.path.join(_ROOT_DIR, ".cache")
 os.environ.setdefault("XDG_CACHE_HOME", _CACHE_DIR)
 os.environ.setdefault("RAPIDOCR_CACHE", _CACHE_DIR)
 os.environ.setdefault("RAPIDOCR_HOME", _CACHE_DIR)
@@ -145,7 +155,15 @@ class OcrEngine:
         try:
             from rapidocr import RapidOCR
 
-            return RapidOCR(), f"rapidocr({self._detect_model_version()})"
+            # 随程序分发的离线模型优先：命中则完全不联网下载
+            params: Dict[str, Any] = {}
+            if os.path.isdir(_OCR_MODELS_DIR) and any(
+                n.endswith(".onnx") for n in os.listdir(_OCR_MODELS_DIR)
+            ):
+                params["Global.model_root_dir"] = _OCR_MODELS_DIR
+            params["EngineConfig.onnxruntime.intra_op_num_threads"] = _OCR_THREADS
+            engine = RapidOCR(params=params) if params else RapidOCR()
+            return engine, f"rapidocr({self._detect_model_version()})"
         except ImportError:
             pass
         except Exception as e:  # noqa: BLE001

@@ -68,7 +68,7 @@ logger = logging.getLogger("ocr_service")
 # ---------------- 静态配置（可用环境变量覆盖） ----------------
 ALLOWED_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 MAX_UPLOAD_BYTES = int(float(os.getenv("OCR_UPLOAD_MB", "15")) * 1024 * 1024)
-MAX_CONCURRENT = max(1, int(os.getenv("OCR_MAX_CONCURRENCY", "4")))
+MAX_CONCURRENT = max(1, int(os.getenv("OCR_MAX_CONCURRENCY", "6")))
 QUEUE_TIMEOUT = float(os.getenv("OCR_QUEUE_TIMEOUT", "30"))
 RUN_TIMEOUT = float(os.getenv("OCR_TIMEOUT", "90"))
 JOB_TTL = float(os.getenv("OCR_JOB_TTL", "1800"))
@@ -76,9 +76,9 @@ MAX_JOBS = int(os.getenv("OCR_MAX_JOBS", "1000"))
 
 # ---------- 音视频（新功能）配置 ----------
 MEDIA_MAX_MB = float(os.getenv("MEDIA_MAX_MB", "60"))
-ASR_MAX_CONCURRENCY = max(1, int(os.getenv("ASR_MAX_CONCURRENCY", "2")))
+ASR_MAX_CONCURRENCY = max(1, int(os.getenv("ASR_MAX_CONCURRENCY", "3")))
 ASR_QUEUE_TIMEOUT = float(os.getenv("ASR_QUEUE_TIMEOUT", "30"))
-VIDEO_MAX_CONCURRENT = max(1, int(os.getenv("VIDEO_MAX_CONCURRENT", "2")))
+VIDEO_MAX_CONCURRENT = max(1, int(os.getenv("VIDEO_MAX_CONCURRENT", "3")))
 
 _BASE_CONFIG = OcrConfig.from_env()
 
@@ -453,6 +453,18 @@ def health() -> JSONResponse:
 
 @app.get("/api/v1/info")
 def info() -> JSONResponse:
+    def _model_dirs() -> Dict[str, Any]:
+        root = Path(__file__).resolve().parent / "models"
+        ocr_dir = root / "ocr"
+        asr_dir = root / "asr"
+        return {
+            "root": str(root),
+            "ocr": str(ocr_dir),
+            "asr": str(asr_dir),
+            "root_exists": root.is_dir(),
+            "ocr_exists": ocr_dir.is_dir(),
+            "asr_exists": asr_dir.is_dir(),
+        }
     versions: Dict[str, str] = {}
     try:
         import importlib.metadata as md
@@ -480,6 +492,13 @@ def info() -> JSONResponse:
                 "/api/v1/video/async",
                 "/api/v1/jobs/{job_id}",
             ],
+            "model_dirs": _model_dirs(),
+            "concurrency": {
+                "ocr_max_concurrency": MAX_CONCURRENT,
+                "asr_max_concurrency": ASR_MAX_CONCURRENCY,
+                "video_max_concurrency": VIDEO_MAX_CONCURRENT,
+                "uvicorn_workers": int(os.getenv("WORKERS", "1")),
+            }
         },
     )
 

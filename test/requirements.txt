@@ -15,10 +15,14 @@ Pillow>=10.0
 
 # --- 音频/视频识别（新功能）---
 # faster-whisper: 语音转写引擎（CTranslate2，CPU 可用；自动引入 av/ctranslate2/huggingface-hub）
-# 首次使用会自动下载模型（默认 base，约 145MB，可设 ASR_MODEL_DIR 指定缓存目录）
+# 模型已随程序放在 models/asr/faster-whisper-base/，离线直接加载；仅当该目录缺失时才联网下载
 faster-whisper>=1.1,<2.0
 # imageio-ffmpeg: 自带 ffmpeg 二进制，用于音频解码/视频抽帧（无需系统安装 ffmpeg）
 imageio-ffmpeg>=0.5
+
+# --- 离线模型（随程序分发，无需 pip 安装，勿删）---
+# models/ocr/*.onnx                    rapidocr PP-OCRv6 检测/识别/方向分类（约 30MB）
+# models/asr/faster-whisper-base/      faster-whisper base 语音模型（约 141MB）
 
 # --- HTTP 服务层 ---
 fastapi>=0.110,<1.0

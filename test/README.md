@@ -35,22 +35,25 @@ test/
 ├── video_core.py             视频识别核心（音频优先 + 抽帧降级策略）
 ├── media_utils.py            媒体工具（音频解码 16k 单声道 wav / 抽帧 / 时长探测）
 ├── ocr_service.py            FastAPI 服务（限流 + 同步/异步接口 + 挂载前端页面）
-├── ocr_cli.py                命令行批量 OCR（进度条 + JSON 输出）
-├── client_demo.py            最小 HTTP 客户端示例（仅标准库 urllib）
 ├── requirements.txt          依赖清单
 ├── README.md                 本文档
+├── models/                   离线模型（随程序分发，优先加载，无需联网下载）
+│   ├── ocr/                  PP-OCRv6 检测/识别/方向分类 ONNX（约 30MB）
+│   └── asr/faster-whisper-base/  语音模型（约 141MB）
 ├── web/
 │   └── index.html            单文件网页（图片/拍照/语音/视频，同步异步，画框，JSON 复制）
 ├── samples/                  预生成样例（广告图 test1.jpg、test.mp3、test.mp4 等）
 ├── tools/
+│   ├── ocr_cli.py            命令行批量 OCR（进度条 + JSON 输出）
+│   ├── client_demo.py        最小 HTTP 客户端示例（仅标准库 urllib）
 │   ├── make_sample.py        生成测试用广告样例图
-│   └── stress_test.py        并发压测（模拟多用户）
-├── tests/
+│   ├── stress_test.py        并发压测（模拟多用户）
 │   └── test_layout.py        版面算法单元测试
 └── (运行时自动生成: .cache/ 模型缓存 · logs/ 日志 · .tmp/ 临时媒体)
 ```
 
-> 注意：`.cache/`（faster-whisper base 模型约 145MB）、`logs/`、`.tmp/` 均已加入 `.gitignore`，不会进版本库。
+> 根目录只保留三类识别功能直接依赖的脚本；辅助脚本统一在 `tools/`。
+> `models/` 是随程序分发的离线模型目录，**不会被 .gitignore 忽略**，打包时请一并带上。
 
 ---
 
@@ -59,9 +62,10 @@ test/
 - Python 3.9+（本机已验证 3.11 / Windows；Linux/macOS 同理）
 - CPU 即可推理，无需 GPU；有 NVIDIA 显卡可换 GPU 加速
 - ffmpeg：推荐装 `imageio-ffmpeg`（自带二进制，零配置）；系统装了 ffmpeg 也可直接用
-- 首次调用语音识别会自动从 HuggingFace 下载 `faster-whisper-base` 模型（约 145MB，仅一次）
-  - 国内网络默认走镜像源 `https://hf-mirror.com`（可用 `HF_ENDPOINT` 覆盖）
-  - 模型缓存默认在项目内 `.cache/huggingface/hub`（可用 `ASR_MODEL_DIR` 指定其它目录）
+- **模型已随程序分发，离线可用**：OCR 与语音模型都在 `models/` 内，启动即用，不会联网下载
+  - OCR：`models/ocr/*.onnx`（rapidocr 通过 `Global.model_root_dir` 优先加载）
+  - 语音：`models/asr/faster-whisper-base/`（faster-whisper 直接按本地目录加载）
+  - 若目录缺失，才回退到联网下载（缓存到 `.cache/`，可用 `ASR_MODEL_DIR` 指定）
 
 ---
 
@@ -95,13 +99,13 @@ pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 ```bash
 # 单张图片，美化 JSON 输出
-python ocr_cli.py samples/sample_ad_1.png --pretty
+python tools/ocr_cli.py samples/sample_ad_1.png --pretty
 
 # 一个目录所有图片，结果写入文件
-python ocr_cli.py samples/ -o result.json
+python tools/ocr_cli.py samples/ -o result.json
 
 # 通配符 + 强制艺术字增强 + 4 线程并发
-python ocr_cli.py ads/*.png --enhance always --workers 4
+python tools/ocr_cli.py ads/*.png --enhance always --workers 4
 
 # 常用参数
 #   --enhance auto|always|never   艺术字增强策略（auto=按需）
@@ -129,22 +133,23 @@ python ocr_service.py --host 127.0.0.1 --port 8000 --preload
 
 打开 `http://127.0.0.1:8000/`（手机/电脑均可）：
 
-1. **选择任务类型**：工作台顶部切换「图片」/「语音」/「视频」三个标签，参数面板随类型变化：
+1. **选择任务类型**：左侧工具栏顶部切换「图片识别」/「语音识别」/「视频识别」，上传区与参数面板随类型联动：
    - 图片：增强策略、阅读顺序、版面分析、置信度下限、增强变体数
    - 语音：识别语言（自动 / 中文 / 英文）
    - 视频：额外可选「抽帧帧数」（1~8，默认 3）
 2. **上传方式**：
-   - 图片：拖拽到虚线框、点击选择文件（支持多选批量）、或点 **「拍照上传」**（手机调用后置摄像头，`capture="environment"`，拍照即识别）
-   - 语音：**「开始录音」** 按钮实时录音（录完自动转写），或拖拽 / 选择本地音频文件
-   - 视频：拖拽 / 选择本地视频文件
-3. **执行模式**：右上角「同步」 / 「异步」
+   - 图片识别：只显示「上传图片（拖拽/点击）」与 **「拍照上传」**（手机后置摄像头，`capture="environment"`）
+   - 语音识别：只显示「上传音频（拖拽/点击）」与 **「开始录音」**（录完自动转写）
+   - 视频识别：只显示「上传本地视频（拖拽/点击）」与 **「录制视频上传」**（摄像头录制，不支持 MediaRecorder 的设备自动回退到系统录像）
+3. **执行模式**：左侧「同步」 / 「异步」
    - 同步：一次一个文件直接等结果（简单直观）
    - 异步：创建任务号后轮询进度；**多文件批量上传时推荐异步**（界面显示 `已完成 k/N`，网页不会卡死）
 4. **识别图片按钮**：点击后开始识别；完成后：
    - 图片：「版面标注」画框可点击联动、「全文 JSON」、分段
    - 语音/视频：「分段」Tab 展示转写每段起止时间与置信度；视频还列出「抽帧画面」识别记录
    - 左下角显示每类文件的识别历史（垃圾桶可删除单项）
-5. **主题**：右上角浅色 / 深色 / 跟随系统切换并记忆
+5. **参数面板**：左侧「识别参数」区域已加宽，滑块（置信度、变体数、抽帧数）实时显示当前数值
+6. **主题**：右上角浅色 / 深色 / 跟随系统切换并记忆
 
 > 用 `file://` 直接双击 `web/index.html` 打开时，需要手动在页面「服务地址」填 `http://127.0.0.1:8000`；通过服务打开则留空即可（自动跟随当前页面地址，局域网 / 公网通用）。
 
@@ -155,13 +160,13 @@ python ocr_service.py --host 127.0.0.1 --port 8000 --preload
 python tools/make_sample.py samples
 
 # 运行版面算法单元测试
-python -m unittest discover -s tests -v
+python -m unittest tools.test_layout -v
 
 # 并发压测（先启动服务）
 python tools/stress_test.py --count 10 --workers 5
 
 # 最小 HTTP 客户端示例（图片 OCR）
-python client_demo.py --url http://127.0.0.1:8000/api/v1/ocr --file samples/test1.jpg
+python tools/client_demo.py --url http://127.0.0.1:8000/api/v1/ocr --file samples/test1.jpg
 ```
 
 ---
@@ -304,13 +309,16 @@ GET /api/v1/ocr/jobs/{job_id}   任务轮询（also alias /api/v1/jobs/{job_id}�
 
 ## 八、性能与并发（5+ 用户场景）
 
-- **OCR 池**：同时推理上限默认 4（`OCR_MAX_CONCURRENCY`），超出排队（`OCR_QUEUE_TIMEOUT` 默认 30s，超时 503）
-- **ASR 池**：独立信号量默认 2（`ASR_MAX_CONCURRENCY`），排队超时 30s
-- **视频池**：独立信号量默认 2（`VIDEO_MAX_CONCURRENT`），视频耗时长，建议通信额度小
+- **OCR 池**：同时推理上限默认 6（`OCR_MAX_CONCURRENCY`），超出排队（`OCR_QUEUE_TIMEOUT` 默认 30s，超时 503）
+- **ASR 池**：独立信号量默认 3（`ASR_MAX_CONCURRENCY`），排队超时 30s
+- **视频池**：独立信号量默认 3（`VIDEO_MAX_CONCURRENT`）
+- **真并发而非排队**：faster-whisper 默认 `num_workers=1` 会把并发转写串行化，本项目已设为 `num_workers=ASR_WORKERS`（CTranslate2 `inter_threads`），多个语音请求可真正并行；OCR 的 onnxruntime 会话本身支持并发 `Run`
+- **CPU 线程配比**：每任务线程数默认按「核数 ÷ 并发数」自动均分（`OCR_CPU_THREADS` / `ASR_CPU_THREADS`），避免多请求互相抢满 CPU 导致“看起来在排队”
 - 图片先等比缩放（最长边 ≤2400px / ≤6MP）控制时长；艺术字增强仅在结果偏少时启用
 - ASR 用 `base` 模型 + VAD + beam=1 保证速度：3 秒音频约 2~4 秒内完成转写；视频抽帧默认 ≤3 帧
-- 引擎进程内单例共享；多进程部署可用 `uvicorn --workers N`（每 worker 一份模型内存）
-- 大批量批量（多图/多音/多视频）：用异步接口逐个创建任务并发轮询，界面不卡死
+- 实测（本机 2 逻辑核）：单条语音 4.2s，两条并发墙钟 5.9s（各约 3.2s 完成），确认并行生效
+- 引擎进程内单例共享；多进程部署可用 `uvicorn --workers N`（每 worker 一份模型内存，按机器内存决定 N）
+- 大批量（多图/多音/多视频）：用异步接口逐个创建任务并发轮询，界面不卡死
 
 ---
 
@@ -318,18 +326,22 @@ GET /api/v1/ocr/jobs/{job_id}   任务轮询（also alias /api/v1/jobs/{job_id}�
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `OCR_MAX_CONCURRENCY` | 4 | 图片同时推理上限（CPU 核数左右） |
+| `OCR_MAX_CONCURRENCY` | 6 | 图片同时推理上限（CPU 核数左右） |
+| `OCR_CPU_THREADS` | 0（自动） | 每次 OCR 推理的 onnxruntime 线程数，0=核数÷并发数 |
 | `OCR_QUEUE_TIMEOUT` | 30 | 图片排队超时秒数 → 503 |
 | `OCR_TIMEOUT` | 90 | 单图处理超时 → 504 |
 | `OCR_UPLOAD_MB` | 15 | 图片上传上限 MB |
 | `OCR_ENHANCE`/`OCR_MAX_VARIANTS` | auto/3 | 艺术字增强默认策略与变体数 |
 | `ASR_MODEL` | base | faster-whisper 模型（tiny/base/small/medium） |
 | `ASR_DEVICE`/`ASR_COMPUTE` | auto/int8 | 设备与计算精度 |
-| `ASR_WORKERS`/`ASR_MAX_CONCURRENCY` | 2 | ASR 并发上限 |
-| `ASR_MODEL_DIR` | — | 模型下载/缓存目录（已默认 D 盘项目内） |
+| `ASR_WORKERS`/`ASR_MAX_CONCURRENCY` | 3 | ASR 并发上限 |
+| `ASR_NUM_WORKERS` | 同 `ASR_WORKERS` | CTranslate2 并行 worker 数（决定并发转写能否真并行） |
+| `ASR_CPU_THREADS` | 0（自动） | 每个 ASR worker 的 CPU 线程数，0=核数÷worker 数 |
+| `ASR_MODEL_DIR` | `models/asr` | 模型目录（离线优先，缺失时才联网下载） |
+| `ASR_LOCAL_DIR` | `models/asr/faster-whisper-base` | 离线语音模型目录，存在则直接加载 |
 | `ASR_LANG` | auto | 默认识别语言 |
 | `VIDEO_MAX_FRAMES` | 3 | 抽帧上限 |
-| `VIDEO_MAX_CONCURRENT` | 2 | 视频任务并发 |
+| `VIDEO_MAX_CONCURRENT` | 3 | 视频任务并发 |
 | `VIDEO_MIN_TEXT_CHARS`/`VIDEO_ASR_CONF_THR` | 20/0.5 | 降级判定阈值 |
 | `MEDIA_MAX_MB` | 60 | 音频/视频上传上限 MB |
 | `CORS_ORIGINS` | * | 跨域白名单（逗号分隔） |
@@ -356,7 +368,16 @@ GET /api/v1/ocr/jobs/{job_id}   任务轮询（also alias /api/v1/jobs/{job_id}�
 A：旧行为是把服务地址写死为 `127.0.0.1`。如用本页面请将「服务地址」留空，并 `Ctrl+F5` 强刷；cpolar 公网域名每次重启可能变化。
 
 **Q：语音识别报“faster-whisper 未安装 / 模型下载失败”？**
-A：确认装了 `faster-whisper`；模型首次自动下载（约 145MB base），若网络不畅设置 `HF_ENDPOINT=https://hf-mirror.com`；也可手动下载并设置 `ASR_MODEL_DIR` 指向缓存目录。
+A：确认装了 `faster-whisper`。正常情况下模型已随程序放在 `models/asr/faster-whisper-base/`，离线直接加载；只有该目录缺失时才会联网下载（此时可设 `HF_ENDPOINT=https://hf-mirror.com`）。
+
+**Q：模型在哪里？换台电脑要不要重新下载？**
+A：OCR 模型在 `models/ocr/*.onnx`，语音模型在 `models/asr/faster-whisper-base/`，合计约 171MB。把整个 `test/` 目录（含 `models/`）拷到新机器即可离线使用，无需联网下载。
+
+**Q：想做成桌面软件装到用户本地，还需要请求远端服务吗？**
+A：不需要。本项目本身就是「本地服务」：脚本 + `models/` 一起打包进安装包，用户机器上启动 `ocr_service.py`（或把 FastAPI 进程作为软件子进程拉起），所有识别都在本机完成，数据不出本地，也不依赖公网。cpolar 只是把本机 8000 暴露给外网访问用的，本地打包场景可以完全不用它。
+
+**Q：两个用户同时用，第二个会一直排队吗？**
+A：不会。已修复 faster-whisper 默认串行的问题（`num_workers` 已按并发数设置），OCR/ASR/视频各有独立并发池，默认上限 6/3/3；超出上限才会排队。若机器核数少，可调小并发或调大 `OCR_CPU_THREADS`/`ASR_CPU_THREADS` 的单任务线程数。
 
 **Q：音频/视频提示需要 ffmpeg？**
 A：装 `imageio-ffmpeg`（自带 ffmpeg）或系统安装 ffmpeg 并加入 PATH。
@@ -381,10 +402,10 @@ A：正式发布建议在网关 / cpolar 管理端加 Basic 认证或 API Key，
 ## 十二、验证命令（一行看是否正常）
 
 ```bash
-python ocr_cli.py samples/sample_ad_1.png --pretty            # OCR 冒烟
+python tools/ocr_cli.py samples/sample_ad_1.png --pretty      # OCR 冒烟
 curl http://127.0.0.1:8000/api/v1/health                     # 服务健康
 curl -X POST http://127.0.0.1:8000/api/v1/asr -F "file=@samples/test.mp3"  # 语音冒烟
 curl -X POST http://127.0.0.1:8000/api/v1/video -F "file=@samples/test.mp4" # 视频冒烟
-python -m unittest discover -s tests -v                      # 单元测试
+python -m unittest tools.test_layout -v                      # 单元测试
 python tools/stress_test.py --count 20 --workers 5           # 并发压测（需服务已启动）
 ```
