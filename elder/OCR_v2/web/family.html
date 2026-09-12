@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>家属端管理 - 慧眼识广告</title>
+  <!-- 引用公共样式（紫色渐变主题、深色卡片、适老化样式、统计卡片、风险等级色、动画等） -->
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ========== 页面专属样式 ========== */
+
+    /* 登录卡片：居中 */
+    .login-wrapper {
+      min-height: calc(100vh - 70px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-lg);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+    .login-icon {
+      font-size: 64px;
+      margin-bottom: var(--space-md);
+    }
+    .login-title {
+      font-size: var(--font-xl);
+      font-weight: 800;
+      margin-bottom: var(--space-xs);
+    }
+    .login-desc {
+      font-size: var(--font-sm);
+      color: var(--text-secondary);
+      margin-bottom: var(--space-lg);
+    }
+    .login-error {
+      color: var(--risk-high);
+      font-size: var(--font-sm);
+      margin-top: var(--space-sm);
+      min-height: 1.5em;
+      font-weight: 600;
+    }
+    .demo-hint {
+      margin-top: var(--space-md);
+      font-size: var(--font-sm);
+      color: var(--text-muted);
+    }
+
+    /* 高风险数字红色覆盖（覆盖 stat-value 的紫色渐变） */
+    .stat-value.danger {
+      background: none;
+      -webkit-background-clip: initial;
+      -webkit-text-fill-color: var(--risk-high);
+      background-clip: initial;
+    }
+
+    /* 高风险提醒列表项 */
+    .highrisk-item {
+      display: flex;
+      gap: var(--space-md);
+      padding: var(--space-md);
+      background: var(--bg-card);
+      border-left: 4px solid var(--risk-high);
+      border-radius: var(--radius-md);
+      margin-bottom: var(--space-sm);
+      align-items: flex-start;
+    }
+    .highrisk-icon {
+      font-size: 28px;
+      flex-shrink: 0;
+    }
+    .highrisk-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .highrisk-text {
+      font-size: var(--font-md);
+      color: var(--text-primary);
+      margin-bottom: 6px;
+      line-height: 1.6;
+    }
+    .highrisk-meta {
+      font-size: var(--font-sm);
+      color: var(--text-muted);
+    }
+
+    /* 历史记录卡片 */
+    .record-card {
+      background: var(--bg-card);
+      border-radius: var(--radius-md);
+      padding: var(--space-md);
+      margin-bottom: var(--space-sm);
+      border: 1px solid rgba(139,92,246,0.12);
+      transition: border-color 0.2s ease;
+    }
+    .record-head {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+    }
+    .record-head-icon {
+      font-size: 24px;
+    }
+    .record-head-title {
+      flex: 1;
+      min-width: 0;
+      font-weight: 600;
+      font-size: var(--font-md);
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .record-time {
+      font-size: var(--font-sm);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .record-detail {
+      margin-top: var(--space-sm);
+      padding-top: var(--space-sm);
+      border-top: 1px dashed rgba(139,92,246,0.15);
+      display: none;
+    }
+    .record-card.expanded .record-detail {
+      display: block;
+    }
+    .record-original {
+      font-size: var(--font-sm);
+      color: var(--text-secondary);
+      background: var(--bg-input);
+      padding: var(--space-sm);
+      border-radius: var(--radius-sm);
+      margin-bottom: var(--space-sm);
+      line-height: 1.7;
+    }
+    .record-plain {
+      font-size: var(--font-sm);
+      color: var(--text-primary);
+      line-height: 1.7;
+    }
+
+    /* 标注按钮组 */
+    .annotation-row {
+      display: flex;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+    .anno-btn {
+      flex: 1;
+      padding: 12px 16px;
+      font-size: var(--font-sm);
+      min-height: 48px;
+      opacity: 0.85;
+    }
+    .anno-btn.agree-btn {
+      background: var(--risk-low-bg);
+      color: var(--risk-low);
+      border: 2px solid transparent;
+    }
+    .anno-btn.disagree-btn {
+      background: var(--risk-high-bg);
+      color: var(--risk-high);
+      border: 2px solid transparent;
+    }
+    .anno-btn.selected-agree {
+      background: var(--risk-low);
+      color: #fff;
+      opacity: 1;
+      box-shadow: 0 0 16px rgba(16,185,129,0.4);
+    }
+    .anno-btn.selected-disagree {
+      background: var(--risk-high);
+      color: #fff;
+      opacity: 1;
+      box-shadow: 0 0 16px rgba(239,68,68,0.4);
+    }
+
+    /* 已标注状态小标签 */
+    .anno-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: var(--font-sm);
+      padding: 4px 12px;
+      border-radius: var(--radius-full);
+      font-weight: 600;
+    }
+    .anno-status.agree {
+      background: var(--risk-low-bg);
+      color: var(--risk-low);
+    }
+    .anno-status.disagree {
+      background: var(--risk-high-bg);
+      color: var(--risk-high);
+    }
+  </style>
+</head>
+<body>
+  <!-- ========== 顶部导航栏 ========== -->
+  <header class="topbar">
+    <!-- 左侧：返回老人端 -->
+    <a href="index.html" class="btn btn-icon btn-ghost" title="返回老人端" style="text-decoration:none;">←</a>
+    <div class="topbar-title">👨‍👩‍👧 家属端</div>
+    <div class="topbar-actions">
+      <button class="btn btn-icon btn-ghost" id="fontDecrease" title="缩小字号">A−</button>
+      <button class="btn btn-icon btn-ghost" id="fontIncrease" title="放大字号">A+</button>
+    </div>
+  </header>
+
+  <main class="container" id="mainContainer">
+
+    <!-- ========== 密码登录界面（未登录时显示） ========== -->
+    <div class="login-wrapper" id="loginView">
+      <div class="card card-glow login-card fade-in">
+        <div class="login-icon">🔐</div>
+        <h1 class="login-title">家属端登录</h1>
+        <p class="login-desc">请输入家属密码</p>
+        <div class="form-group">
+          <input type="password" class="form-input" id="passwordInput"
+                 placeholder="请输入密码" autocomplete="off">
+        </div>
+        <button class="btn btn-primary btn-block btn-lg" id="loginBtn">进 入</button>
+        <div class="login-error" id="loginError"></div>
+        <div class="demo-hint">演示密码：123456</div>
+      </div>
+    </div>
+
+    <!-- ========== 主内容区（登录后显示） ========== -->
+    <div id="mainView" style="display:none;">
+
+      <!-- 页面标题 -->
+      <h1 class="page-title fade-in">家属端管理</h1>
+      <p class="page-subtitle fade-in">查看老人的核验记录，对 AI 判断进行 Agree / Disagree 标注，帮助模型越用越准。</p>
+
+      <!-- 1. 统计看板（grid-4） -->
+      <section class="grid-4 fade-in-up delay-1">
+        <div class="stat-card">
+          <div class="stat-value" id="statToday">--</div>
+          <div class="stat-label">今日核验</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="statTotal">--</div>
+          <div class="stat-label">累计核验</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value danger" id="statHigh">--</div>
+          <div class="stat-label">高风险商品</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="statAccuracy">--</div>
+          <div class="stat-label">模型准确率</div>
+        </div>
+      </section>
+
+      <!-- 2. 高风险提醒区 -->
+      <h2 class="section-title fade-in-up delay-2">🚨 需要关注的高风险商品</h2>
+      <div id="highRiskList" class="fade-in-up delay-2">
+        <!-- JS 渲染 -->
+      </div>
+
+      <!-- 3. 历史记录列表 + Agree/Disagree 标注 -->
+      <h2 class="section-title fade-in-up delay-3">📋 核验记录（可标注帮助模型学习）</h2>
+      <div id="historyList" class="fade-in-up delay-3">
+        <!-- JS 渲染 -->
+      </div>
+
+      <!-- 4. 底部入口 -->
+      <div class="bottom-actions fade-in-up delay-4">
+        <a href="dashboard.html" class="btn btn-primary btn-lg">📊 查看闭环数据看板</a>
+        <button class="btn btn-ghost btn-lg" id="logoutBtn">退出家属端</button>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- 公共脚本：提供 CONFIG / API / MOCK_DATA / Storage / Utils 等 -->
+  <script src="js/common.js"></script>
+  <script>
+    /* ============================================================
+       family.html 页面逻辑
+       分工：家属端页面负责人
+       依赖：common.js 中的 Storage / MOCK_DATA / API / Utils / CONFIG
+       ============================================================ */
+
+    // sessionStorage 登录状态 key
+    const FAMILY_LOGIN_KEY = 'family_logged_in';
+
+    // ---------- 工具：合并本地记录与演示数据 ----------
+    // 本地有记录就用本地；本地为空则用 MOCK_DATA.history 兜底
+    // 为了演示"闭环"效果，给 mock 记录补一两个演示标注
+    function getRecords() {
+      let records = Storage.getHistory();
+      if (!records || records.length === 0) {
+        records = MOCK_DATA.history.map((r, i) => {
+          // 给前两条 mock 数据补一个演示标注，让 Agree/Disagree 状态可见
+          const demoAnno = i === 0 ? 'disagree' : (i === 1 ? 'agree' : undefined);
+          return { ...r, annotation: demoAnno };
+        });
+      }
+      return records;
+    }
+
+    // ---------- 登录 / 登出 ----------
+    function isLoggedIn() {
+      return sessionStorage.getItem(FAMILY_LOGIN_KEY) === '1';
+    }
+
+    function showMainView() {
+      document.getElementById('loginView').style.display = 'none';
+      document.getElementById('mainView').style.display = 'block';
+      renderAll();
+    }
+
+    function showLoginView() {
+      document.getElementById('mainView').style.display = 'none';
+      document.getElementById('loginView').style.display = 'flex';
+      document.getElementById('passwordInput').value = '';
+    }
+
+    function handleLogin() {
+      const pwd = document.getElementById('passwordInput').value;
+      const errEl = document.getElementById('loginError');
+      if (pwd === CONFIG.FAMILY_PASSWORD) {
+        sessionStorage.setItem(FAMILY_LOGIN_KEY, '1');
+        errEl.textContent = '';
+        showMainView();
+      } else {
+        errEl.textContent = '密码错误，请重试';
+      }
+    }
+
+    function handleLogout() {
+      sessionStorage.removeItem(FAMILY_LOGIN_KEY);
+      showLoginView();
+    }
+
+    // ---------- 渲染统计看板 ----------
+    async function renderStats() {
+      // 先用 MOCK_DATA 渲染，确保离线也能看到完整数据
+      let stats = MOCK_DATA.stats;
+      // 尝试真实接口，成功则用真实数据覆盖
+      try {
+        const real = await API.getStats();
+        if (real && typeof real === 'object') stats = { ...MOCK_DATA.stats, ...real };
+      } catch (e) {
+        // 接口失败，静默使用 mock
+      }
+      document.getElementById('statToday').textContent = stats.today_checks;
+      document.getElementById('statTotal').textContent = stats.total_checks;
+      document.getElementById('statHigh').textContent = stats.high_risk_count;
+      document.getElementById('statAccuracy').textContent = stats.model_accuracy + '%';
+    }
+
+    // ---------- 渲染高风险提醒 ----------
+    function renderHighRisk(records) {
+      const wrap = document.getElementById('highRiskList');
+      const highList = records.filter(r => r.risk_level === 'high');
+
+      if (highList.length === 0) {
+        wrap.innerHTML = `<div class="empty-state"><div class="empty-state-icon">✅</div>
+          <div class="empty-state-text">暂无高风险商品，一切正常 ✅</div></div>`;
+        return;
+      }
+
+      wrap.innerHTML = highList.map(r => `
+        <div class="highrisk-item">
+          <div class="highrisk-icon">${Utils.getTypeIcon(r.type)}</div>
+          <div class="highrisk-body">
+            <div class="highrisk-text">${Utils.truncate(r.text, 60)}</div>
+            <div class="highrisk-meta">
+              ${r.created_at || ''}
+              ${(r.risk_tags || []).map(t => `<span class="tag tag-danger">${t}</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // ---------- 渲染历史记录列表 + 标注按钮 ----------
+    function renderHistory(records) {
+      const wrap = document.getElementById('historyList');
+      if (!records || records.length === 0) {
+        wrap.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📭</div>
+          <div class="empty-state-text">暂无核验记录</div></div>`;
+        return;
+      }
+
+      wrap.innerHTML = records.map((r, idx) => {
+        const levelName = Utils.getRiskLevelName(r.risk_level);
+        const levelClass = r.risk_level; // high / medium / low
+        const tagsHtml = (r.risk_tags || [])
+          .map(t => `<span class="tag">${t}</span>`).join('');
+
+        // 已标注状态标签
+        let annoTagHtml = '';
+        if (r.annotation === 'agree') {
+          annoTagHtml = `<span class="anno-status agree">✅ 家属已确认正确</span>`;
+        } else if (r.annotation === 'disagree') {
+          annoTagHtml = `<span class="anno-status disagree">❌ 家属标注有误</span>`;
+        }
+
+        // 按钮选中态
+        const agreeCls = r.annotation === 'agree' ? 'selected-agree' : '';
+        const disagreeCls = r.annotation === 'disagree' ? 'selected-disagree' : '';
+
+        return `
+        <div class="record-card" data-id="${r.id}">
+          <div class="record-head">
+            <span class="record-head-icon">${Utils.getTypeIcon(r.type)}</span>
+            <span class="record-head-title" data-toggle="1">${Utils.truncate(r.text, 40)} ▼</span>
+            <span class="risk-badge risk-${levelClass}">${levelName}</span>
+            ${annoTagHtml}
+            <span class="record-time">${r.created_at || ''}</span>
+          </div>
+          <div class="record-detail">
+            <div class="record-original">📄 原文：${r.text || ''}</div>
+            <div class="record-plain">💡 大白话：${r.plain_explain || ''}</div>
+            <div style="margin-top:8px;">${tagsHtml}</div>
+          </div>
+          <div class="annotation-row">
+            <button class="btn anno-btn agree-btn ${agreeCls}" data-action="agree" data-id="${r.id}">✅ 标注正确（Agree）</button>
+            <button class="btn anno-btn disagree-btn ${disagreeCls}" data-action="disagree" data-id="${r.id}">❌ 标注错误（Disagree）</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      // 绑定：点击标题展开/收起详情
+      wrap.querySelectorAll('[data-toggle]').forEach(el => {
+        el.addEventListener('click', () => {
+          el.closest('.record-card').classList.toggle('expanded');
+        });
+      });
+
+      // 绑定：Agree / Disagree 标注按钮
+      wrap.querySelectorAll('.anno-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleAnnotate(btn));
+      });
+    }
+
+    // ---------- 处理标注 ----------
+    async function handleAnnotate(btn) {
+      const id = btn.dataset.id;
+      const action = btn.dataset.action; // 'agree' | 'disagree'
+
+      // 1. 先更新本地存储（即时反馈，保证离线可用）
+      Storage.updateAnnotation(id, action);
+
+      // 2. 尝试上报真实后端（失败不影响本地闭环演示）
+      try {
+        await API.submitAnnotation(id, action, '');
+      } catch (e) {
+        console.warn('后端上报失败，已使用本地数据', e);
+      }
+
+      // 3. 重新渲染，让按钮选中态生效
+      const records = getRecords();
+      renderHighRisk(records);
+      renderHistory(records);
+    }
+
+    // ---------- 总渲染 ----------
+    function renderAll() {
+      const records = getRecords();
+      renderStats();
+      renderHighRisk(records);
+      renderHistory(records);
+    }
+
+    // ---------- 初始化 ----------
+    document.addEventListener('DOMContentLoaded', () => {
+      // 登录按钮
+      document.getElementById('loginBtn').addEventListener('click', handleLogin);
+      // 回车提交密码
+      document.getElementById('passwordInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') handleLogin();
+      });
+      // 退出
+      document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+
+      // 根据登录状态决定显示哪个视图
+      if (isLoggedIn()) {
+        showMainView();
+      } else {
+        showLoginView();
+        setTimeout(() => document.getElementById('passwordInput').focus(), 100);
+      }
+    });
+  </script>
+</body>
+</html>

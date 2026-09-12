@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>买保健品，先查一查</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            background-color: #ffffff;
+            color: #000000;
+            font-size: 22px;
+            line-height: 1.6;
+            padding: 40px 20px;
+        }
+        h1 {
+            font-size: 34px;
+            text-align: center;
+            margin-bottom: 30px;
+            font-weight: bold;
+        }
+        .tip-text {
+            font-size: 20px;
+            text-align: center;
+            color: #333333;
+            margin-bottom: 40px;
+        }
+        .main-btn {
+            display: block;
+            width: 92%;
+            height: 100px;
+            line-height: 100px;
+            font-size: 30px;
+            font-weight: bold;
+            color: #fff;
+            background-color: #1954bb;
+            border: none;
+            border-radius: 18px;
+            margin: 0 auto 25px;
+            cursor: pointer;
+        }
+        .sub-btn-wrap{
+            display:flex;
+            gap:16px;
+            width:92%;
+            margin:0 auto 40px;
+        }
+        .sub-btn {
+            flex:1;
+            height:70px;
+            font-size:22px;
+            color:#fff;
+            background-color:#4472b9;
+            border:none;
+            border-radius:14px;
+            cursor:pointer;
+        }
+        .main-btn:active {
+            background-color: #124291;
+        }
+        .sub-btn:active{
+            background-color:#385e96;
+        }
+        .result-box {
+            display: none;
+            border: 3px solid #000;
+            border-radius: 18px;
+            padding: 35px 25px;
+            margin-top: 40px;
+        }
+        .result-title {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 22px;
+        }
+        .warn {
+            color: #d62828;
+        }
+        .safe {
+            color: #2b9348;
+        }
+        .note {
+            font-size: 20px;
+            margin-top:18px;
+        }
+        .read-btn{
+            width: 85%;
+            height:75px;
+            font-size:26px;
+            background:#444;
+            color:white;
+            border-radius:14px;
+            border:none;
+            margin: 30px auto 0;
+            display:block;
+        }
+        input{
+            display:none;
+        }
+    </style>
+</head>
+<body>
+    <h1>购买之前，请先停一停！让我们帮您分析一下~</h1>
+    <p class="tip-text">拍下商品图片，帮您检查广告</p>
+
+    <!-- 三个隐藏文件框，分别对应图片、视频、音频 -->
+    <input type="file" id="imgInput" accept="image/*" capture="environment">
+    <input type="file" id="videoInput" accept="video/*">
+    <input type="file" id="audioInput" accept="audio/*">
+
+    <button class="main-btn" id="imgBtn">🔍 拍照检查商品</button>
+    <div class="sub-btn-wrap">
+        <button class="sub-btn" id="videoBtn">📹 上传广告视频</button>
+        <button class="sub-btn" id="audioBtn">🎙️ 上传语音</button>
+    </div>
+
+    <div class="result-box" id="resultBox">
+        <div class="result-title" id="resultTitle"></div>
+        <div id="resultContent"></div>
+        <p class="note">提醒：仅做风险参考，不能替代医生意见</p>
+        <button class="read-btn" id="readBtn">🔊 朗读</button>
+    </div>
+
+    <script>
+        const imgInput = document.getElementById('imgInput');
+        const videoInput = document.getElementById('videoInput');
+        const audioInput = document.getElementById('audioInput');
+
+        const imgBtn = document.getElementById('imgBtn');
+        const videoBtn = document.getElementById('videoBtn');
+        const audioBtn = document.getElementById('audioBtn');
+
+        const resultBox = document.getElementById('resultBox');
+        const resultTitle = document.getElementById('resultTitle');
+        const resultContent = document.getElementById('resultContent');
+        const readBtn = document.getElementById('readBtn');
+        let speakText = "";
+
+        imgBtn.onclick = () => imgInput.click();
+        videoBtn.onclick = () => videoInput.click();
+        audioBtn.onclick = () => audioInput.click();
+
+        // 统一上传处理函数
+        async function uploadFile(file){
+            const formData = new FormData();
+            formData.append("file", file);
+            try{
+                const resp = await fetch("/api/v1/upload", {
+                    method:"POST",
+                    body:formData
+                })
+                const data = await resp.json();
+                if(data.risk_level === "high"){
+                    resultTitle.className = "result-title warn";
+                    resultTitle.innerText = "⚠️ 广告风险较高";
+                    resultContent.innerText = "广告夸大产品效果，声称可以治病，不要相信。建议问问子女或者医生。";
+                }else if(data.risk_level === "low"){
+                    resultTitle.className = "result-title safe";
+                    resultTitle.innerText = "✅ 暂未发现夸大宣传";
+                    resultContent.innerText = "保健品不能替代药品，生病一定要看医生。";
+                }else{
+                    resultTitle.className = "result-title";
+                    resultTitle.innerText = "🟡 需要留意";
+                    resultContent.innerText = "广告描述模糊，购买前最好和家人商量。";
+                }
+                speakText = resultTitle.innerText + "。" + resultContent.innerText;
+                resultBox.style.display = "block";
+            }catch(err){
+                resultBox.style.display = "block";
+                resultTitle.innerText = "识别失败";
+                resultContent.innerText = "文件读取失败，请重新上传。";
+                speakText = resultTitle.innerText + "。" + resultContent.innerText;
+            }
+        }
+
+        imgInput.onchange = (e)=>{
+            const file = e.target.files[0];
+            if(file) uploadFile(file);
+        }
+        videoInput.onchange = (e)=>{
+            const file = e.target.files[0];
+            if(file) uploadFile(file);
+        }
+        audioInput.onchange = (e)=>{
+            const file = e.target.files[0];
+            if(file) uploadFile(file);
+        }
+
+        // 语音朗读
+        readBtn.onclick = () => {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(speakText);
+            utter.lang = "zh-CN";
+            window.speechSynthesis.speak(utter);
+        }
+    </script>
+</body>
+</html>

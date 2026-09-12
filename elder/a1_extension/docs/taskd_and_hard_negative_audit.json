@@ -1,0 +1,86 @@
+{
+  "hard_negative_development": {
+    "context_hard_negatives_candidates": "outputs\\v2_iteration\\data_audit\\context_hard_negatives_candidates.csv",
+    "taskA_validation_human_template": "outputs\\v2_iteration\\data_audit\\taskA_validation_human_template.csv",
+    "candidate_count": 3,
+    "note": "These are candidates, not automatically human-confirmed labels."
+  },
+  "taskD": {
+    "status": "Task D experimental",
+    "holdout_used": false,
+    "labels": {
+      "绝对疗效承诺": {
+        "positive_count": 4,
+        "negative_count": 86,
+        "probability_mean": 0.2285,
+        "probability_max": 0.4293,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      },
+      "将保健食品描述为治病": {
+        "positive_count": 17,
+        "negative_count": 73,
+        "probability_mean": 0.2732,
+        "probability_max": 0.5904,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      },
+      "利用疾病后果制造恐慌": {
+        "positive_count": 2,
+        "negative_count": 88,
+        "probability_mean": 0.2044,
+        "probability_max": 0.3015,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      },
+      "诱导停止或替换现有药物或治疗": {
+        "positive_count": 19,
+        "negative_count": 71,
+        "probability_mean": 0.2279,
+        "probability_max": 0.3044,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      },
+      "假借医生、专家或患者背书": {
+        "positive_count": 4,
+        "negative_count": 86,
+        "probability_mean": 0.2167,
+        "probability_max": 0.3633,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      },
+      "限时付款、加群领疗程等高压交易动作": {
+        "positive_count": 31,
+        "negative_count": 59,
+        "probability_mean": 0.3218,
+        "probability_max": 0.4157,
+        "threshold_0_5": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "threshold_status": "requires per-label validation tuning; 0.5 is not production"
+      }
+    }
+  }
+}

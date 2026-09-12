@@ -1,0 +1,67 @@
+# ============================================================
+# PauseLab 广告识别 — 顶层 Python 依赖清单
+# ============================================================
+# 仓库结构:
+#   elder/OCR_v2/         老人端识别后端 (FastAPI: OCR + ASR + 视频抽帧)
+#   elder/a1_extension/   A1 广告风险检测 (规则分类器 + 可选 MacBERT)
+#   elder/web-app/        老人端网页版 (纯静态 HTML/CSS/JS, 无 Python 依赖)
+#   elder/android-app/    老人端 Android (Gradle/Kotlin, 无 Python 依赖)
+#   family/web-app/       家人端网页版 (纯静态, 无 Python 依赖)
+#   family/android-app/   家人端 Android (Gradle/Kotlin, 无 Python 依赖)
+#
+# 安装:
+#   pip install -r requirements.txt
+# 默认环境(只装下面"运行时必需")就能跑通 /api/v1/detect 完整链路
+# (A1 默认走规则分类器; 缺 torch/transformers 时 MacBERT 自动降级, 不影响功能)
+#
+# Python 版本: 3.11 (与 elder/OCR_v2/requirements.txt 注释一致)
+# 国内用户:  pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+# ============================================================
+
+
+# ---------------- 运行时必需 (OCR / ASR / 视频 / HTTP 服务) ----------------
+
+# OCR 引擎 — 自带轻量 PP-OCRv6 模型, 自动引入 onnxruntime/opencv/numpy/Pillow
+rapidocr>=2.0,<4.0
+
+# 推理 / 数学 / 图像
+onnxruntime>=1.17,<2.0
+opencv-python-headless>=4.8
+numpy>=1.24,<3.0
+Pillow>=10.0
+
+# 音频转写 (faster-whisper, CTranslate2, CPU 可用)
+faster-whisper>=1.1,<2.0
+
+# 自带 ffmpeg 二进制, 用于音频解码 / 视频抽帧 (无需系统装 ffmpeg)
+imageio-ffmpeg>=0.5
+
+# HTTP 服务层
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+python-multipart>=0.0.9
+pydantic>=2.0
+
+# 命令行进度条 (asr_core 等用到)
+tqdm>=4.60
+
+
+# ---------------- 可选: A1 MacBERT 模型推理 / 训练 ----------------
+# 说明:
+#   - 不装这些时, /api/v1/detect 会自动降级到纯规则分类器, 业务功能不受影响
+#   - a1_extension/training/*.py 与 backend/risk/macbert_classifier.py 才会用到
+#   - 体积较大 (~2GB), 生产环境 / 离线训练再装
+#
+# torch>=2.1,<3.0
+# transformers>=4.40,<5.0
+# pandas>=2.0      # 仅训练脚本读 CSV 时需要
+
+
+# ---------------- 可选: NVIDIA GPU 加速 ----------------
+# 有独显时, 用 onnxruntime-gpu 替代 onnxruntime (二选一)
+# onnxruntime-gpu>=1.17
+
+
+# ---------------- 离线模型 (随程序分发, 不需要 pip) ----------------
+# elder/OCR_v2/models/ocr/*.onnx             rapidocr PP-OCRv6 检测/识别/方向分类 (~30MB)
+# elder/OCR_v2/models/asr/faster-whisper-base/  faster-whisper base 语音模型 (~141MB)

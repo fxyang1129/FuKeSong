@@ -1,0 +1,25 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.log
+
+# 编辑器本地历史
+.history/
+
+# 临时研究脚本
+.research/
+
+# 训练产物(大文件,不入库)
+training/work/
+training/outputs/
+work/
+
+# MacBERT 模型权重(每个 ~390MB,超过 GitHub 单文件 100MB 限制)
+# 本地保留以便离线运行;分发时随安装包提供,或跑 training/train_macbert.py 重新生成
+models/**/*.safetensors
+models/**/*.bin
+models/**/*.pt
+models/**/*.h5
+models/**/*.ckpt
+# ASR 模型(同 OCR_v2 一致)
+models/asr/faster-whisper-base/

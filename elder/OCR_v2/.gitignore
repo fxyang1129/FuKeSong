@@ -1,0 +1,26 @@
+# Python 缓存与运行时产物
+__pycache__/
+*.py[cod]
+*.log
+web/*.log
+logs/
+
+# 编辑器本地历史（VS Code Local History）
+.history/
+
+# 本地模型缓存/临时文件（不提交 git）
+.cache/
+.tmp/
+
+# 大体积语音模型（138MB，超过 GitHub 单文件 100MB 限制）
+# 本地开发保留在磁盘即可；分发时随安装包提供，缺失时首次运行会自动下载
+models/asr/faster-whisper-base/
+models/asr/models--*/
+
+# 临时测试文件
+_*.wav
+_*.mp4
+_*.txt
+
+# 研究/临时脚本目录
+.research/

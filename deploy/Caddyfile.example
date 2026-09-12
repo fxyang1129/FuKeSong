@@ -1,0 +1,25 @@
+app.pauselab.dpdns.org {
+    encode zstd gzip
+
+    @admin path /server-admin* /api/v1/admin*
+    basic_auth @admin {
+        admin {$PAUSELAB_ADMIN_PASSWORD_HASH}
+    }
+
+    request_body {
+        max_size 80MB
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    reverse_proxy 127.0.0.1:8000 {
+        transport http {
+            read_timeout 300s
+            write_timeout 300s
+        }
+    }
+}

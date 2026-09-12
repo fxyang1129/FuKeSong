@@ -1,0 +1,187 @@
+{
+  "scope": "taskB validation only; HOLDOUT not read",
+  "holdout_used": false,
+  "validation_rows": 13,
+  "models": {
+    "R0_rules": {
+      "accuracy": 0.5385,
+      "macro_precision": 0.5952,
+      "macro_recall": 0.6222,
+      "macro_f1": 0.51,
+      "low_risk_recall": 1.0,
+      "medium_risk_recall": 0.2,
+      "high_risk_recall": 0.6667,
+      "per_label": {
+        "0": {
+          "precision": 0.2857,
+          "recall": 1.0,
+          "f1": 0.4444
+        },
+        "1": {
+          "precision": 0.5,
+          "recall": 0.2,
+          "f1": 0.2857
+        },
+        "2": {
+          "precision": 1.0,
+          "recall": 0.6667,
+          "f1": 0.8
+        }
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 2,
+          "1": 0,
+          "2": 0
+        },
+        "1": {
+          "0": 4,
+          "1": 1,
+          "2": 0
+        },
+        "2": {
+          "0": 1,
+          "1": 1,
+          "2": 4
+        }
+      },
+      "errors_csv": "outputs\\v2_iteration\\validation_suite_m1_ce\\R0_rules_validation_errors.csv"
+    },
+    "H0_hashing": {
+      "accuracy": 0.6923,
+      "macro_precision": 0.45,
+      "macro_recall": 0.5333,
+      "macro_f1": 0.4857,
+      "low_risk_recall": 0.0,
+      "medium_risk_recall": 0.6,
+      "high_risk_recall": 1.0,
+      "per_label": {
+        "0": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0
+        },
+        "1": {
+          "precision": 0.6,
+          "recall": 0.6,
+          "f1": 0.6
+        },
+        "2": {
+          "precision": 0.75,
+          "recall": 1.0,
+          "f1": 0.8571
+        }
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 0,
+          "1": 2,
+          "2": 0
+        },
+        "1": {
+          "0": 0,
+          "1": 3,
+          "2": 2
+        },
+        "2": {
+          "0": 0,
+          "1": 0,
+          "2": 6
+        }
+      },
+      "errors_csv": "outputs\\v2_iteration\\validation_suite_m1_ce\\H0_hashing_validation_errors.csv"
+    },
+    "F0_current_or_restricted_fusion_M0": {
+      "accuracy": 0.4615,
+      "macro_precision": 0.4444,
+      "macro_recall": 0.4556,
+      "macro_f1": 0.419,
+      "low_risk_recall": 0.5,
+      "medium_risk_recall": 0.2,
+      "high_risk_recall": 0.6667,
+      "per_label": {
+        "0": {
+          "precision": 0.3333,
+          "recall": 0.5,
+          "f1": 0.4
+        },
+        "1": {
+          "precision": 0.5,
+          "recall": 0.2,
+          "f1": 0.2857
+        },
+        "2": {
+          "precision": 0.5,
+          "recall": 0.6667,
+          "f1": 0.5714
+        }
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 1,
+          "1": 0,
+          "2": 1
+        },
+        "1": {
+          "0": 1,
+          "1": 1,
+          "2": 3
+        },
+        "2": {
+          "0": 1,
+          "1": 1,
+          "2": 4
+        }
+      },
+      "errors_csv": "outputs\\v2_iteration\\validation_suite_m1_ce\\F0_M0_fusion_validation_errors.csv"
+    },
+    "F1_restricted_fusion_M1": {
+      "accuracy": 0.4615,
+      "macro_precision": 0.4444,
+      "macro_recall": 0.4556,
+      "macro_f1": 0.419,
+      "low_risk_recall": 0.5,
+      "medium_risk_recall": 0.2,
+      "high_risk_recall": 0.6667,
+      "per_label": {
+        "0": {
+          "precision": 0.3333,
+          "recall": 0.5,
+          "f1": 0.4
+        },
+        "1": {
+          "precision": 0.5,
+          "recall": 0.2,
+          "f1": 0.2857
+        },
+        "2": {
+          "precision": 0.5,
+          "recall": 0.6667,
+          "f1": 0.5714
+        }
+      },
+      "confusion_matrix": {
+        "0": {
+          "0": 1,
+          "1": 0,
+          "2": 1
+        },
+        "1": {
+          "0": 1,
+          "1": 1,
+          "2": 3
+        },
+        "2": {
+          "0": 1,
+          "1": 1,
+          "2": 4
+        }
+      },
+      "errors_csv": "outputs\\v2_iteration\\validation_suite_m1_ce\\F1_M1_restricted_validation_errors.csv"
+    },
+    "M2_full_finetune": {
+      "status": "NOT RUN — compute limitation",
+      "holdout_used": false
+    }
+  }
+}

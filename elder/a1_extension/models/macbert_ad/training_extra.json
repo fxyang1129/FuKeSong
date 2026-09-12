@@ -1,0 +1,15 @@
+{
+  "metrics": {
+    "tp": 149,
+    "fp": 6,
+    "fn": 33,
+    "tn": 294,
+    "precision": 0.9613,
+    "recall": 0.8187,
+    "f1": 0.8843
+  },
+  "losses": [
+    0.3725710595327039
+  ],
+  "threshold_status": "provisional"
+}

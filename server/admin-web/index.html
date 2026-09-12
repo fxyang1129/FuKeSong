@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17231f">
+  <title>PauseLab 服务器管理</title>
+  <link rel="stylesheet" href="../../web-common/styles.css?v=20260913-4">
+  <link rel="stylesheet" href="styles.css?v=20260913-4">
+</head>
+<body class="admin-body">
+  <a class="skip-link" href="#admin-main">跳到主要内容</a>
+  <header class="admin-header">
+    <div>
+      <p class="admin-kicker">PAUSELAB SERVER</p>
+      <h1>服务器管理台</h1>
+    </div>
+    <div class="admin-header-actions">
+      <span class="connection-pill"><i></i><span id="connection">连接中</span></span>
+      <button class="button outline" id="refresh" type="button">刷新数据</button>
+    </div>
+  </header>
+
+  <main class="admin-main" id="admin-main" tabindex="-1">
+    <section class="admin-metrics" id="metrics" aria-label="关键统计"></section>
+
+    <section class="admin-panel">
+      <header class="admin-panel-header">
+        <div>
+          <h2>用户账户</h2>
+          <p>老人账户与家人账户全局 ID 唯一。</p>
+        </div>
+        <div class="admin-filters">
+          <label><span class="visually-hidden">搜索用户</span><input id="userSearch" name="search" type="search" autocomplete="off" spellcheck="false" placeholder="搜索账户或昵称"></label>
+          <select id="userKind" aria-label="筛选账户类型">
+            <option value="">全部账户</option>
+            <option value="elder">老人账户</option>
+            <option value="family">家人账户</option>
+          </select>
+        </div>
+      </header>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>账户 ID</th><th>昵称</th><th>类型</th><th>头像</th><th>注册时间</th><th>操作</th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <header class="admin-panel-header">
+        <div>
+          <h2>密码重置申请</h2>
+          <p>用户ID和用户名均已核实后，可将密码重置为 0000。</p>
+        </div>
+      </header>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>用户ID</th><th>提交用户名</th><th>账户用户名</th><th>类型</th><th>状态</th><th>申请时间</th><th>操作</th></tr></thead>
+          <tbody id="passwordResetsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <header class="admin-panel-header">
+        <div>
+          <h2>绑定关系</h2>
+          <p>用于检查老人与家人之间的连通状态。</p>
+        </div>
+      </header>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>关系</th><th>发起方</th><th>接收方</th><th>申请说明</th><th>状态</th><th>更新时间</th></tr></thead>
+          <tbody id="bindingsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="admin-panel">
+      <header class="admin-panel-header">
+        <div>
+          <h2>虚假广告统计与记录</h2>
+          <p>高风险记录优先显示，供开发和运营排查。</p>
+        </div>
+        <select id="riskFilter" aria-label="筛选风险等级">
+          <option value="">全部风险</option>
+          <option value="2">高风险</option>
+          <option value="1">中风险</option>
+          <option value="0">低风险</option>
+        </select>
+      </header>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>检测标题</th><th>上传账户</th><th>媒体</th><th>风险</th><th>文字摘要</th><th>上传时间</th></tr></thead>
+          <tbody id="recordsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js?v=20260913-4"></script>
+</body>
+</html>

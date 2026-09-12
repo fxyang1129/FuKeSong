@@ -1,0 +1,231 @@
+:root {
+  --admin-ink: #14201d;
+  --admin-surface: #edf2f0;
+  --admin-panel: #ffffff;
+  --admin-line: #cfd9d5;
+  --admin-accent: #147a68;
+  --admin-danger: #b42318;
+}
+
+.admin-body {
+  min-height: 100vh;
+  background:
+    linear-gradient(180deg, rgba(20, 122, 104, 0.08), transparent 20rem),
+    var(--admin-surface);
+}
+
+.admin-header {
+  min-height: 7rem;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: white;
+  background: #17231f;
+}
+
+.admin-header h1 {
+  margin: 0.25rem 0 0;
+  font-size: clamp(1.55rem, 4vw, 2.25rem);
+}
+
+.admin-kicker {
+  margin: 0;
+  color: #8fd3c5;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.admin-header-actions,
+.admin-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.connection-pill {
+  min-height: 2.6rem;
+  padding: 0 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.connection-pill i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ef4444;
+}
+
+.connection-pill.online i {
+  background: #22c55e;
+}
+
+.admin-header .button.outline {
+  color: white;
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.admin-main {
+  width: min(100%, 92rem);
+  margin: 0 auto;
+  padding: 1.25rem clamp(1rem, 4vw, 3rem) 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.admin-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.admin-metric {
+  padding: 1rem;
+  border: 1px solid var(--admin-line);
+  border-radius: 0.85rem;
+  background: var(--admin-panel);
+}
+
+.admin-metric span {
+  color: #61706b;
+  font-size: 0.78rem;
+}
+
+.admin-metric strong {
+  display: block;
+  margin-top: 0.45rem;
+  color: var(--admin-ink);
+  font-size: 1.75rem;
+}
+
+.admin-panel {
+  overflow: hidden;
+  border: 1px solid var(--admin-line);
+  border-radius: 0.9rem;
+  background: var(--admin-panel);
+}
+
+.admin-panel-header {
+  min-height: 4.6rem;
+  padding: 0.9rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.admin-panel-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-panel-header p {
+  margin: 0.25rem 0 0;
+  color: #61706b;
+  font-size: 0.78rem;
+}
+
+.admin-filters input,
+.admin-filters select,
+.admin-panel-header select {
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--admin-line);
+  border-radius: 0.6rem;
+  color: var(--admin-ink);
+  background: white;
+}
+
+.table-scroll {
+  overflow: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+th,
+td {
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid #e4eae8;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+th {
+  color: #61706b;
+  background: #f7faf9;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+td.wrap {
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-chip {
+  padding: 0.22rem 0.5rem;
+  border-radius: 999px;
+  display: inline-flex;
+  color: #3f4d48;
+  background: #e9efed;
+  font-weight: 700;
+}
+
+.admin-chip.elder {
+  color: #0f5d50;
+  background: #dceeea;
+}
+
+.admin-chip.family {
+  color: #21477f;
+  background: #e1eafb;
+}
+
+.admin-chip.high,
+.admin-chip.rejected,
+.admin-chip.cancelled {
+  color: var(--admin-danger);
+  background: #fee4e2;
+}
+
+.admin-chip.medium,
+.admin-chip.pending {
+  color: #8a4b08;
+  background: #fff0d5;
+}
+
+.admin-chip.low,
+.admin-chip.accepted {
+  color: #176b3a;
+  background: #dff3e7;
+}
+
+.empty-cell {
+  padding: 2rem;
+  text-align: center;
+  color: #61706b;
+}
+
+@media (max-width: 48rem) {
+  .admin-header,
+  .admin-panel-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

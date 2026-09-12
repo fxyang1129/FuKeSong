@@ -1,0 +1,61 @@
+{
+  "experiment": "M1_partial_finetune",
+  "validation_metrics": {
+    "accuracy": 0.4615,
+    "macro_precision": 0.3148,
+    "macro_recall": 0.3556,
+    "macro_f1": 0.3259,
+    "low_recall": 0.0,
+    "medium_recall": 0.4,
+    "high_risk_recall": 0.6667,
+    "per_label": {
+      "0": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "1": {
+        "precision": 0.5,
+        "recall": 0.4,
+        "f1": 0.4444
+      },
+      "2": {
+        "precision": 0.4444,
+        "recall": 0.6667,
+        "f1": 0.5333
+      }
+    },
+    "confusion_matrix": {
+      "0": {
+        "0": 0,
+        "1": 0,
+        "2": 2
+      },
+      "1": {
+        "0": 0,
+        "1": 2,
+        "2": 3
+      },
+      "2": {
+        "0": 0,
+        "1": 2,
+        "2": 4
+      }
+    }
+  },
+  "losses": [
+    1.0623796035846074
+  ],
+  "class_counts": {
+    "0": 13,
+    "1": 33,
+    "2": 44
+  },
+  "class_weights": null,
+  "unfrozen": [
+    "encoder.layer[-1:]",
+    "pooler",
+    "classifier"
+  ],
+  "holdout_used": false
+}

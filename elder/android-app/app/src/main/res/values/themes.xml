@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 浅色:由 Compose Theme.kt 接管,此处仅给 Activity 一个基础样式以避免启动白屏 -->
+    <style name="Theme.PauseLab" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FEF7FF</item>
+        <item name="android:windowBackground">#FEF7FF</item>
+        <item name="android:navigationBarColor">#F3EDF7</item>
+    </style>
+</resources>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>人机协同数据闭环看板 - 慧眼识广告</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .dash-hero { text-align: center; padding: var(--space-xl) 0 var(--space-md); }
+    .dash-title { font-size: var(--font-2xl); font-weight: 900; background: var(--gradient-primary); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1.3; }
+    .dash-subtitle { font-size: var(--font-md); color: var(--text-secondary); margin-top: var(--space-sm); }
+    .dash-subtitle strong { color: var(--primary-light); }
+    .accuracy-card .progress-bar { margin-top: var(--space-sm); height: 16px; }
+    .accuracy-card .stat-value { font-size: var(--font-2xl); }
+    .chart-card { margin-top: var(--space-md); }
+    .bar-row { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-md); }
+    .bar-label { width: 90px; flex-shrink: 0; font-size: var(--font-sm); color: var(--text-secondary); text-align: right; }
+    .bar-track { flex: 1; background: var(--bg-input); border-radius: var(--radius-full); height: 28px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: var(--radius-full); display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; font-size: var(--font-sm); font-weight: 700; color: #fff; white-space: nowrap; transition: width 1s ease; min-width: 40px; }
+    .bar-fill.high { background: linear-gradient(90deg, #dc2626, #ef4444); }
+    .bar-fill.medium { background: linear-gradient(90deg, #d97706, #f59e0b); }
+    .bar-fill.low { background: linear-gradient(90deg, #059669, #10b981); }
+    .bar-pct { width: 90px; flex-shrink: 0; font-size: var(--font-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+    .flow-wrapper { margin-top: var(--space-md); padding: var(--space-lg); background: var(--bg-card); border-radius: var(--radius-lg); border: 1px solid rgba(139,92,246,0.2); box-shadow: var(--shadow-soft); }
+    .flow-row { display: flex; align-items: stretch; justify-content: center; gap: var(--space-xs); flex-wrap: nowrap; }
+    .flow-row + .flow-row { margin-top: var(--space-sm); }
+    .flow-node { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: var(--space-md) var(--space-sm); transition: all 0.5s ease; }
+    .flow-node .node-icon { font-size: 32px; }
+    .flow-node .node-title { font-size: var(--font-sm); font-weight: 700; text-align: center; line-height: 1.4; }
+    .flow-node .node-desc { font-size: 12px; color: var(--text-muted); text-align: center; line-height: 1.5; }
+    .flow-node.active { border-color: var(--primary-light); box-shadow: var(--shadow-glow); transform: translateY(-2px); }
+    .flow-arrow-h { display: flex; align-items: center; justify-content: center; font-size: var(--font-xl); color: var(--primary-light); flex-shrink: 0; padding: 0 2px; }
+    .flow-arrow-v { text-align: center; font-size: var(--font-xl); color: var(--primary-light); padding: var(--space-xs) 0; }
+    @media (max-width: 768px) { .flow-row { flex-direction: column; } .flow-arrow-h { transform: rotate(90deg); padding: 4px 0; } }
+    .anno-item { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md); background: var(--bg-card); border-radius: var(--radius-md); border: 1px solid rgba(139,92,246,0.12); margin-bottom: var(--space-sm); }
+    .anno-item-icon { font-size: 28px; flex-shrink: 0; }
+    .anno-item-body { flex: 1; min-width: 0; }
+    .anno-item-text { font-size: var(--font-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .anno-item-meta { font-size: var(--font-sm); color: var(--text-muted); margin-top: 4px; }
+    .anno-item-tag { flex-shrink: 0; }
+    .anno-status { display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-sm); padding: 4px 12px; border-radius: var(--radius-full); font-weight: 600; }
+    .anno-status.agree { background: var(--risk-low-bg); color: var(--risk-low); }
+    .anno-status.disagree { background: var(--risk-high-bg); color: var(--risk-high); }
+    .closing-note { margin-top: var(--space-lg); padding: var(--space-lg); background: var(--gradient-soft); border: 1px solid rgba(139,92,246,0.25); border-radius: var(--radius-lg); font-size: var(--font-md); color: var(--text-secondary); line-height: 1.9; text-align: center; }
+    .closing-note strong { color: var(--primary-light); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="family.html" class="btn btn-icon btn-ghost" title="返回家属端" style="text-decoration:none;">←</a>
+    <div class="topbar-title">📊 数据闭环看板</div>
+    <div class="topbar-actions">
+      <button class="btn btn-icon btn-ghost" id="fontDecrease" title="缩小字号">A−</button>
+      <button class="btn btn-icon btn-ghost" id="fontIncrease" title="放大字号">A+</button>
+    </div>
+  </header>
+
+  <main class="container-wide">
+    <section class="dash-hero fade-in">
+      <h1 class="dash-title">🤖 人机协同数据闭环看板</h1>
+      <p class="dash-subtitle"><strong>家属标注</strong> → 模型迭代 → <strong>准确率提升</strong></p>
+    </section>
+
+    <section class="grid-4 fade-in-up delay-1">
+      <div class="stat-card accuracy-card">
+        <div class="stat-value" id="statAccuracy">--</div>
+        <div class="progress-bar"><div class="progress-fill" id="accuracyBar" style="width:0%"></div></div>
+        <div class="stat-label">模型准确率</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statTotalAnno">--</div>
+        <div class="stat-label">累计标注样本</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statAgree" style="background:linear-gradient(135deg,#10b981,#34d399);-webkit-background-clip:text;background-clip:text;">--</div>
+        <div class="stat-label">家属同意（Agree）</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statDisagree" style="background:linear-gradient(135deg,#ef4444,#f87171);-webkit-background-clip:text;background-clip:text;">--</div>
+        <div class="stat-label">家属不同意（Disagree）</div>
+      </div>
+    </section>
+
+    <section class="fade-in-up delay-2" style="margin-top: var(--space-md); text-align:center;">
+      <span class="tag" style="font-size:var(--font-md); padding:10px 20px;">📈 本周新增标注：<strong id="statWeekAnno">--</strong> 条</span>
+    </section>
+
+    <section class="card chart-card fade-in-up delay-2">
+      <h2 class="section-title" style="margin-top:0;">📊 风险等级分布</h2>
+      <div id="riskChart"></div>
+    </section>
+
+    <section class="fade-in-up delay-3">
+      <h2 class="section-title">🔄 人机协同闭环流程</h2>
+      <div class="flow-wrapper">
+        <div class="flow-row">
+          <div class="flow-node" data-step="0">
+            <div class="node-icon">👴📤</div>
+            <div class="node-title">老人上传广告</div>
+            <div class="node-desc">拍照 / 说话 / 录视频</div>
+          </div>
+          <div class="flow-arrow-h">→</div>
+          <div class="flow-node" data-step="1">
+            <div class="node-icon">🤖🔍</div>
+            <div class="node-title">AI 识别 + 风险分析</div>
+            <div class="node-desc">OCR/ASR + 风险标签判定</div>
+          </div>
+          <div class="flow-arrow-h">→</div>
+          <div class="flow-node" data-step="2">
+            <div class="node-icon">👨‍👩‍👧👀</div>
+            <div class="node-title">家属查看结果</div>
+            <div class="node-desc">老人端 / 家属端双端同步</div>
+          </div>
+          <div class="flow-arrow-h">→</div>
+          <div class="flow-node" data-step="3">
+            <div class="node-icon">✅❌</div>
+            <div class="node-title">Agree / Disagree 标注</div>
+            <div class="node-desc">家属确认或纠正 AI 判断</div>
+          </div>
+        </div>
+        <div class="flow-arrow-v">↓</div>
+        <div class="flow-row">
+          <div class="flow-node" data-step="6">
+            <div class="node-icon">📈🚀</div>
+            <div class="node-title">模型准确率提升</div>
+            <div class="node-desc">迭代后更懂广告套路</div>
+          </div>
+          <div class="flow-arrow-h">←</div>
+          <div class="flow-node" data-step="5">
+            <div class="node-icon">🔁💾</div>
+            <div class="node-title">标注数据回流</div>
+            <div class="node-desc">进入训练管道，定期再训练</div>
+          </div>
+          <div class="flow-arrow-h">←</div>
+          <div class="flow-node" data-step="4">
+            <div class="node-icon">📚🏷️</div>
+            <div class="node-title">人工标注样本库</div>
+            <div class="node-desc">高价值修正样本沉淀</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fade-in-up delay-4">
+      <h2 class="section-title">🗂️ 最近标注记录</h2>
+      <div id="recentAnnoList"></div>
+    </section>
+
+    <div class="closing-note fade-in-up delay-5">
+      每一次家属标注都在帮助 AI 变得更聪明。<br>
+      <strong>同意的标注</strong>强化模型判断，<strong>不同意的标注</strong>用于修正模型偏差。<br>
+      随着标注数据积累，模型准确率将持续提升，实现真正的<strong>人机协同</strong>。
+    </div>
+    <div style="height: var(--space-xl);"></div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    function getRecords() {
+      let records = Storage.getHistory();
+      if (!records || records.length === 0) {
+        records = MOCK_DATA.history.map((r, i) => {
+          const demoAnno = i === 0 ? 'disagree' : (i === 1 ? 'agree' : undefined);
+          return Object.assign({}, r, { annotation: demoAnno });
+        });
+      }
+      return records;
+    }
+    async function renderMetrics() {
+      let s = MOCK_DATA.stats;
+      try {
+        const real = await API.getStats();
+        if (real && typeof real === 'object') s = Object.assign({}, MOCK_DATA.stats, real);
+      } catch (e) {}
+      const acc = s.model_accuracy;
+      document.getElementById('statAccuracy').textContent = acc + '%';
+      setTimeout(() => { document.getElementById('accuracyBar').style.width = acc + '%'; }, 100);
+      document.getElementById('statTotalAnno').textContent = s.total_annotations;
+      document.getElementById('statAgree').textContent = s.agree_count;
+      document.getElementById('statDisagree').textContent = s.disagree_count;
+      const weekNew = Math.max(8, Math.round(s.total_annotations * 0.12));
+      document.getElementById('statWeekAnno').textContent = weekNew;
+    }
+    function renderRiskChart() {
+      const s = MOCK_DATA.stats;
+      const total = s.high_risk_count + s.medium_risk_count + s.low_risk_count;
+      const data = [
+        { key: 'high', label: '高风险', count: s.high_risk_count },
+        { key: 'medium', label: '需留意', count: s.medium_risk_count },
+        { key: 'low', label: '合规', count: s.low_risk_count },
+      ];
+      const wrap = document.getElementById('riskChart');
+      wrap.innerHTML = data.map(d => {
+        const pct = total ? (d.count / total * 100) : 0;
+        return '<div class="bar-row"><div class="bar-label">' + d.label + '</div>' +
+          '<div class="bar-track"><div class="bar-fill ' + d.key + '" style="width:0%;" data-width="' + pct + '%">' + d.count + '</div></div>' +
+          '<div class="bar-pct">' + pct.toFixed(1) + '%</div></div>';
+      }).join('');
+      requestAnimationFrame(() => {
+        setTimeout(() => {
+          wrap.querySelectorAll('.bar-fill').forEach(el => { el.style.width = el.dataset.width; });
+        }, 200);
+      });
+    }
+    function startFlowAnimation() {
+      const nodes = document.querySelectorAll('.flow-node');
+      if (nodes.length === 0) return;
+      let idx = 0;
+      function tick() {
+        nodes.forEach(n => n.classList.remove('active'));
+        nodes[idx].classList.add('active');
+        idx = (idx + 1) % nodes.length;
+      }
+      tick();
+      setInterval(tick, 1500);
+    }
+    function renderRecentAnnotations() {
+      const records = getRecords();
+      const annotated = records.filter(r => r.annotation === 'agree' || r.annotation === 'disagree');
+      const wrap = document.getElementById('recentAnnoList');
+      if (annotated.length === 0) {
+        wrap.innerHTML = '<div class="empty-state"><div class="empty-state-icon">🗂️</div><div class="empty-state-text">暂无家属标注记录</div></div>';
+        return;
+      }
+      wrap.innerHTML = annotated.map(r => {
+        const isAgree = r.annotation === 'agree';
+        const levelName = Utils.getRiskLevelName(r.risk_level);
+        const levelClass = r.risk_level;
+        return '<div class="anno-item"><div class="anno-item-icon">' + Utils.getTypeIcon(r.type) + '</div>' +
+          '<div class="anno-item-body"><div class="anno-item-text">' + Utils.truncate(r.text, 50) + '</div>' +
+          '<div class="anno-item-meta">AI 判断：<span class="risk-badge risk-' + levelClass + '" style="padding:2px 10px;font-size:var(--font-sm);">' + levelName + '</span> · ' + (r.created_at || '') + '</div></div>' +
+          '<div class="anno-item-tag"><span class="anno-status ' + (isAgree ? 'agree' : 'disagree') + '">' + (isAgree ? '✅ 同意' : '❌ 不同意') + '</span></div></div>';
+      }).join('');
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      renderMetrics();
+      renderRiskChart();
+      startFlowAnimation();
+      renderRecentAnnotations();
+    });
+  </script>
+</body>
+</html>

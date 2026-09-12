@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>历史记录 - 慧眼识广告</title>
+  <!-- 引用共享样式与公共脚本 -->
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ===== 本页专属样式 ===== */
+
+    /* 统计概览卡片数字 */
+    .stat-card {
+      padding: var(--space-md) var(--space-sm);
+    }
+
+    /* 筛选按钮栏（适老化：大按钮、大点击区） */
+    .filter-bar {
+      display: flex;
+      gap: var(--space-xs);
+      margin: var(--space-md) 0;
+      flex-wrap: wrap;
+    }
+    .filter-btn {
+      flex: 1;
+      min-width: 90px;
+      padding: 16px 10px;
+      font-size: var(--font-md);
+      font-weight: 600;
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border: 2px solid rgba(139,92,246,0.2);
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      font-family: inherit;
+      min-height: 60px;
+      transition: all 0.2s ease;
+    }
+    .filter-btn:active {
+      transform: scale(0.97);
+    }
+    /* 选中态：紫色渐变 */
+    .filter-btn.active {
+      background: var(--gradient-primary);
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 16px rgba(124,58,237,0.35);
+    }
+
+    /* 列表项左侧类型图标 */
+    .list-item-icon {
+      font-size: 36px;
+      flex-shrink: 0;
+      width: 48px;
+      text-align: center;
+    }
+
+    /* 列表项右侧风险徽章（不收缩） */
+    .list-item .risk-badge {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    /* 底部清空按钮区 */
+    .clear-area {
+      margin-top: var(--space-xl);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航栏：返回 / 标题 / 字号调节 / 页面朗读 -->
+  <header class="topbar">
+    <button class="btn btn-icon btn-ghost" onclick="history.back()" title="返回">←</button>
+    <div class="topbar-title">历史记录</div>
+    <div class="topbar-actions">
+      <button class="btn btn-icon btn-ghost" id="fontDecrease" title="缩小字号">A−</button>
+      <button class="btn btn-icon btn-ghost" id="fontIncrease" title="放大字号">A+</button>
+      <button class="btn btn-icon btn-ghost" id="pageSpeak" title="朗读页面">🔊</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 统计概览：总数 / 高风险 / 合规 -->
+    <section class="grid-3 fade-in-up delay-1">
+      <div class="stat-card">
+        <div class="stat-value" id="statTotal">0</div>
+        <div class="stat-label">总核验次数</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statHigh" style="background:var(--risk-high); -webkit-background-clip:text; background-clip:text;">0</div>
+        <div class="stat-label">高风险</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statLow" style="background:var(--risk-low); -webkit-background-clip:text; background-clip:text;">0</div>
+        <div class="stat-label">合规</div>
+      </div>
+    </section>
+
+    <!-- 筛选按钮栏 -->
+    <div class="filter-bar fade-in-up delay-2" id="filterBar">
+      <button class="filter-btn active" data-filter="all">全部</button>
+      <button class="filter-btn" data-filter="high">高风险</button>
+      <button class="filter-btn" data-filter="medium">需留意</button>
+      <button class="filter-btn" data-filter="low">合规</button>
+    </div>
+
+    <!-- 历史记录列表（由 JS 渲染） -->
+    <div id="historyList"></div>
+
+    <!-- 清空记录 -->
+    <div class="clear-area fade-in-up delay-4">
+      <button class="btn btn-ghost btn-lg" id="clearBtn">🗑️ 清空全部记录</button>
+    </div>
+  </main>
+
+  <!-- 公共脚本（提供 Storage / TTS / Utils / MOCK_DATA 等） -->
+  <script src="js/common.js"></script>
+  <script>
+    // 当前筛选条件：all / high / medium / low
+    let currentFilter = 'all';
+    // 是否允许使用示例数据兜底（用户点过"清空"后关闭，避免清完又出现示例）
+    let useFallback = true;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const listEl = document.getElementById('historyList');
+      const filterBar = document.getElementById('filterBar');
+      const pageSpeakBtn = document.getElementById('pageSpeak');
+
+      // ===== 取记录：优先本地存储，空时用 MOCK_DATA 示例兜底 =====
+      function getRecords() {
+        const stored = Storage.getHistory();
+        if (stored.length === 0 && useFallback) {
+          return MOCK_DATA.history;
+        }
+        return stored;
+      }
+
+      // ===== 渲染统计概览 =====
+      function renderStats(records) {
+        document.getElementById('statTotal').textContent = records.length;
+        document.getElementById('statHigh').textContent =
+          records.filter(r => r.risk_level === 'high').length;
+        document.getElementById('statLow').textContent =
+          records.filter(r => r.risk_level === 'low').length;
+      }
+
+      // ===== 渲染列表 =====
+      function renderList(records) {
+        // 空状态
+        if (records.length === 0) {
+          listEl.innerHTML = `
+            <div class="empty-state fade-in-up">
+              <div class="empty-state-icon">📋</div>
+              <p class="empty-state-text">还没有核验记录</p>
+              <p style="margin-top:10px; font-size:var(--font-sm); color:var(--text-muted);">
+                去首页拍一张照片或说一句话，开始帮您辨别广告
+              </p>
+              <a href="index.html" class="btn btn-primary btn-lg" style="margin-top:24px;">🏠 去首页开始吧</a>
+            </div>
+          `;
+          return;
+        }
+
+        // 按时间倒序（本地存储已是最新在前；示例数据同样倒序展示）
+        const sorted = [...records].sort((a, b) =>
+          String(b.created_at || '').localeCompare(String(a.created_at || ''))
+        );
+
+        listEl.innerHTML = sorted.map((r, idx) => {
+          const icon = Utils.getTypeIcon(r.type);
+          const typeName = Utils.getTypeName(r.type);
+          const levelName = Utils.getRiskLevelName(r.risk_level);
+          const badgeClass = r.risk_level === 'high'
+            ? 'risk-high'
+            : r.risk_level === 'medium'
+              ? 'risk-medium'
+              : 'risk-low';
+          const text = Utils.truncate(r.text || '', 40);
+          // 逐条入场动画，依次延迟
+          const delayClass = `delay-${Math.min(idx + 1, 5)}`;
+          return `
+            <div class="list-item fade-in-up ${delayClass}" onclick="location.href='result.html?id=${r.id}'">
+              <div class="list-item-icon">${icon}</div>
+              <div class="list-item-content">
+                <div class="list-item-title">${typeName}</div>
+                <div class="list-item-desc">${text}</div>
+                <div class="list-item-meta">🕐 ${r.created_at || ''}</div>
+              </div>
+              <span class="risk-badge ${badgeClass}">${levelName}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ===== 刷新整页（统计 + 列表） =====
+      function refresh() {
+        const all = getRecords();
+        renderStats(all);
+        const filtered = currentFilter === 'all'
+          ? all
+          : all.filter(r => r.risk_level === currentFilter);
+        renderList(filtered);
+      }
+
+      // ===== 筛选按钮点击 =====
+      filterBar.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          // 切换选中态
+          filterBar.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          currentFilter = btn.dataset.filter;
+          TTS.speak(btn.textContent.trim());
+          refresh();
+        });
+      });
+
+      // ===== 清空记录（二次确认） =====
+      document.getElementById('clearBtn').addEventListener('click', () => {
+        if (confirm('确定要清空全部历史记录吗？清空后不能恢复哦。')) {
+          Storage.clearHistory();
+          useFallback = false; // 不再回退到示例数据
+          TTS.speak('历史记录已清空');
+          refresh();
+        }
+      });
+
+      // ===== 顶部"朗读页面"按钮 =====
+      pageSpeakBtn.addEventListener('click', () => {
+        const all = getRecords();
+        const highCount = all.filter(r => r.risk_level === 'high').length;
+        const text = `这是历史记录页面。您一共核验了${all.length}次，其中高风险${highCount}次。点任意一条可以查看详细结果。`;
+        const speaking = TTS.toggle(text);
+        pageSpeakBtn.textContent = speaking ? '🔇' : '🔊';
+      });
+
+      // 首次渲染
+      refresh();
+    });
+  </script>
+</body>
+</html>

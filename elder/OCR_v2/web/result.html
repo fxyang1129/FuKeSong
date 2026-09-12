@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>识别结果 - 慧眼识广告</title>
+  <!-- 引用共享样式与公共脚本 -->
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ===== 本页专属样式 ===== */
+
+    /* 风险等级区入场动画：轻微放大弹入 */
+    .risk-display {
+      animation: popIn 0.6s ease;
+    }
+    @keyframes popIn {
+      0%   { opacity: 0; transform: scale(0.92); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    /* 风险等级大图标 */
+    .risk-big-icon {
+      font-size: 64px;
+      line-height: 1;
+    }
+
+    /* 类型与时间信息行 */
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+      padding: 0 var(--space-xs);
+      color: var(--text-secondary);
+      font-size: var(--font-sm);
+      margin: var(--space-md) 0;
+    }
+
+    /* 识别出的广告文本卡片：可滚动 */
+    .ad-text-card {
+      max-height: 320px;
+      overflow-y: auto;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: var(--font-md);
+      color: var(--text-primary);
+      background: var(--bg-input);
+      padding: var(--space-md);
+      border-radius: var(--radius-sm);
+    }
+
+    /* 风险标签可点击（不用 hover，用点击朗读） */
+    .tag {
+      cursor: pointer;
+      margin: 6px;
+      padding: 10px 18px;
+      font-size: var(--font-md);
+    }
+
+    /* 已保存提示 */
+    .saved-note {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: var(--font-sm);
+      margin: var(--space-md) 0 var(--space-sm);
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航栏：返回 / 标题 / 字号调节 / 页面朗读 -->
+  <header class="topbar">
+    <button class="btn btn-icon btn-ghost" onclick="history.back()" title="返回">←</button>
+    <div class="topbar-title">识别结果</div>
+    <div class="topbar-actions">
+      <button class="btn btn-icon btn-ghost" id="fontDecrease" title="缩小字号">A−</button>
+      <button class="btn btn-icon btn-ghost" id="fontIncrease" title="放大字号">A+</button>
+      <button class="btn btn-icon btn-ghost" id="pageSpeak" title="朗读页面">🔊</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 结果内容由 JS 渲染（找不到记录时渲染空状态） -->
+    <div id="resultContainer"></div>
+  </main>
+
+  <!-- 公共脚本（提供 Storage / TTS / Utils / RISK_TAGS / MOCK_DATA 等） -->
+  <script src="js/common.js"></script>
+  <script>
+    // 当前正在展示的记录（供页面朗读使用）
+    let currentRecord = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const container = document.getElementById('resultContainer');
+      const pageSpeakBtn = document.getElementById('pageSpeak');
+
+      // ===== 1. 根据 URL 参数 ?id=xxx 读取记录 =====
+      const id = Utils.getQueryParam('id');
+      let record = null;
+
+      if (id) {
+        // 从本地存储读取指定记录
+        record = Storage.getRecord(id);
+      } else if (Storage.getHistory().length === 0) {
+        // 本地双击直接打开本页、且没有任何历史记录时，
+        // 用 MOCK_DATA 中的示例数据兜底，保证 UI 可见
+        record = {
+          ...MOCK_DATA.ocr,
+          id: 'demo',
+          type: 'image',
+          type_name: '拍照识别',
+          created_at: new Date().toLocaleString('zh-CN', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit',
+          }),
+        };
+      }
+
+      // ===== 2. 找不到记录：友好空状态 =====
+      if (!record) {
+        container.innerHTML = `
+          <div class="empty-state fade-in-up" style="padding-top:60px;">
+            <div class="empty-state-icon">🔍</div>
+            <p class="empty-state-text">没有找到这条识别记录</p>
+            <p style="margin-top:12px; font-size:var(--font-sm); color:var(--text-muted);">
+              记录可能已被删除，或者链接不正确
+            </p>
+            <a href="index.html" class="btn btn-primary btn-lg" style="margin-top:28px;">🏠 返回首页</a>
+          </div>
+        `;
+        // 空状态下的页面朗读
+        pageSpeakBtn.addEventListener('click', () => {
+          TTS.toggle('没有找到这条识别记录，您可以返回首页重新核验。');
+        });
+        return;
+      }
+
+      // ===== 3. 渲染正常结果 =====
+      currentRecord = record;
+      renderRecord(record, container, pageSpeakBtn);
+    });
+
+    /**
+     * 渲染识别结果
+     */
+    function renderRecord(record, container, pageSpeakBtn) {
+      const level = record.risk_level || 'low';
+      const levelName = Utils.getRiskLevelName(level);
+      const levelIcon = Utils.getRiskIcon(level);
+      const typeName = Utils.getTypeName(record.type);
+      const typeIcon = Utils.getTypeIcon(record.type);
+
+      // 风险等级展示区样式类
+      const displayClass = level === 'high'
+        ? 'risk-display-high'
+        : level === 'medium'
+          ? 'risk-display-medium'
+          : 'risk-display-low';
+
+      // 构建风险标签列表（点击朗读其说明）
+      let tagsHtml;
+      if (record.risk_tags && record.risk_tags.length > 0) {
+        tagsHtml = record.risk_tags.map(tagName => {
+          const info = RISK_TAGS[tagName];
+          const tagLevel = info ? info.level : 'low';
+          let tagClass = 'tag';
+          if (tagLevel === 'high') tagClass += ' tag-danger';
+          else if (tagLevel === 'medium') tagClass += ' tag-warning';
+          const desc = info ? info.desc : '暂无说明';
+          return `<span class="${tagClass}" data-desc="${desc}">${tagName}</span>`;
+        }).join('');
+      } else {
+        tagsHtml = '<p style="color:var(--text-muted); font-size:var(--font-sm);">未发现明显的风险点</p>';
+      }
+
+      // 拼装页面结构
+      container.innerHTML = `
+        <!-- 风险等级大字展示区 -->
+        <div class="risk-display ${displayClass}">
+          <div class="risk-big-icon">${levelIcon}</div>
+          <div class="risk-level-text ${level}">${levelName}</div>
+          <div class="risk-plain-text">${record.plain_explain || ''}</div>
+        </div>
+
+        <!-- 识别类型与时间 -->
+        <div class="meta-row fade-in-up delay-2">
+          <span>${typeIcon} ${typeName}</span>
+          <span>🕐 ${record.created_at || ''}</span>
+        </div>
+
+        <!-- 识别出的广告文本 -->
+        <section class="card fade-in-up delay-2">
+          <h3 class="section-title" style="margin-top:0;">📝 广告内容</h3>
+          <div class="ad-text-card">${record.text || ''}</div>
+        </section>
+
+        <!-- 风险标签列表 -->
+        <section class="fade-in-up delay-3">
+          <h3 class="section-title">🏷️ 风险点说明</h3>
+          <div>${tagsHtml}</div>
+          <p style="color:var(--text-muted); font-size:var(--font-sm); margin-top:10px;">
+            💡 点一点上面的标签，可以听到这条风险是什么意思
+          </p>
+        </section>
+
+        <!-- 已保存提示 -->
+        <p class="saved-note fade-in-up delay-4">💾 这条结果已自动保存到本机，可在"历史记录"里随时查看</p>
+
+        <!-- 操作按钮区 -->
+        <div class="bottom-actions fade-in-up delay-4">
+          <button class="btn btn-primary btn-lg" id="speakResultBtn">🔊 朗读结果</button>
+          <a href="index.html" class="btn btn-secondary btn-lg">🔄 重新核验</a>
+          <a href="history.html" class="btn btn-secondary btn-lg">📋 查看历史</a>
+        </div>
+      `;
+
+      // ===== 标签点击：朗读该风险点说明 =====
+      container.querySelectorAll('.tag[data-desc]').forEach(tag => {
+        tag.addEventListener('click', () => {
+          const name = tag.textContent;
+          const desc = tag.getAttribute('data-desc');
+          TTS.speak(`${name}。${desc}`);
+        });
+      });
+
+      // ===== "朗读结果"按钮：朗读风险等级 + 大白话解读 =====
+      const speakResultBtn = document.getElementById('speakResultBtn');
+      speakResultBtn.addEventListener('click', () => {
+        const text = `识别结果：${levelName}。${record.plain_explain || ''}`;
+        const speaking = TTS.toggle(text);
+        speakResultBtn.textContent = speaking ? '🔇 停止朗读' : '🔊 朗读结果';
+        // 朗读结束后恢复按钮文字
+        if (speaking) {
+          const restore = setInterval(() => {
+            if (!TTS.isSpeaking) {
+              clearInterval(restore);
+              speakResultBtn.textContent = '🔊 朗读结果';
+            }
+          }, 400);
+        }
+      });
+
+      // ===== 顶部"朗读页面"按钮 =====
+      pageSpeakBtn.addEventListener('click', () => {
+        const fullText = `这是识别结果页面。本次是${typeName}。结果为：${levelName}。${record.plain_explain || ''}`;
+        const speaking = TTS.toggle(fullText);
+        pageSpeakBtn.textContent = speaking ? '🔇' : '🔊';
+      });
+    }
+  </script>
+</body>
+</html>

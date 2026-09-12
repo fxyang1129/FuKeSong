@@ -1,0 +1,46 @@
+{
+  "train_metrics": {
+    "per_tag": {
+      "绝对疗效承诺": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "将保健食品描述为治病": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "利用疾病后果制造恐慌": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "诱导停止或替换现有药物或治疗": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "假借医生、专家或患者背书": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "限时付款、加群领疗程等高压交易动作": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      }
+    },
+    "macro_f1": 0.0,
+    "micro": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0
+    }
+  },
+  "losses": [
+    0.5552499492963155
+  ],
+  "threshold_note": "No separate validation for Task D in v2 package; 0.5 is provisional."
+}

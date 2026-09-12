@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f5fa8">
+  <title>PauseLab 家人端</title>
+  <link rel="stylesheet" href="../../web-common/styles.css?v=20260913-4">
+</head>
+<body data-role="family">
+  <a class="skip-link" href="#app">跳到主要内容</a>
+  <div class="app-shell">
+    <header class="topbar">
+      <button class="icon-button" data-action="back" type="button" aria-label="返回"></button>
+      <h1 class="topbar-title">PauseLab</h1>
+      <button class="icon-button" data-action="right" type="button" aria-label="设置"></button>
+    </header>
+    <main class="main" id="app" tabindex="-1"></main>
+    <nav class="bottom-nav" aria-label="主导航">
+      <button class="nav-button active" data-route="home" type="button">
+        <span class="icon-wrap"></span><span>首页</span>
+      </button>
+      <button class="nav-button" data-route="list" type="button">
+        <span class="icon-wrap"></span><span>列表</span>
+      </button>
+      <button class="nav-button" data-route="me" type="button">
+        <span class="icon-wrap"></span><span>我的</span>
+      </button>
+    </nav>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span></span><button type="button">关闭</button>
+  </div>
+  <div class="dialog-backdrop" id="dialog" hidden>
+    <section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialog-title">
+      <h2 id="dialog-title">提示</h2>
+      <p></p>
+      <div class="dialog-actions">
+        <button class="button outline" data-dialog="cancel" type="button" hidden>取消</button>
+        <button class="button primary" data-dialog="ok" type="button">确定</button>
+      </div>
+    </section>
+  </div>
+  <div id="modalRoot"></div>
+  <script>window.PAUSE_ROLE = "family";</script>
+  <script src="../../web-common/app.js?v=20260913-4"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+tunnel: f1753bc1-60c4-4bb2-abe6-7cd064ff2756
+credentials-file: C:/Users/杨馨贻/.cloudflared/f1753bc1-60c4-4bb2-abe6-7cd064ff2756.json
+
+ingress:
+  - hostname: app.pauselab.dpdns.org
+    path: ^/(server-admin|api/v1/admin)(/.*)?$
+    service: http_status:404
+  - hostname: app.pauselab.dpdns.org
+    service: http://127.0.0.1:8000
+    originRequest:
+      connectTimeout: 30s
+      noHappyEyeballs: true
+  - service: http_status:404

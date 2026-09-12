@@ -3,3 +3,23 @@
 
 # 临时归档
 *.zip
+
+# 大体积语音模型（138MB，超过 GitHub 单文件限制）；OCR 模型仍随 git 提交
+OCR/models/asr/
+
+# 研究/临时脚本目录
+.research/
+
+# Python / runtime data
+__pycache__/
+*.py[cod]
+elder/OCR_v2/media_store/
+elder/OCR_v2/.user_data.json
+elder/OCR_v2/logs/
+elder/OCR_v2/.tmp/
+
+# Desktop packaging output
+build/
+dist/
+desktop_client/generated/
+desktop_client/.build_config.json

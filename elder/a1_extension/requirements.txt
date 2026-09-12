@@ -1,0 +1,11 @@
+# Rule baseline has no third-party runtime dependency.
+#
+# MacBERT training/inference requires:
+torch>=2.14
+transformers>=5.17
+scikit-learn>=1.9
+tqdm>=4.70
+
+# Optional HTTP/API integration can install:
+# fastapi>=0.110
+# uvicorn[standard]>=0.27

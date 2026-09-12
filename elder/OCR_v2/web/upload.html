@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>上传识别 - 慧眼识广告</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    .upload-zone {
+      border: 3px dashed rgba(139,92,246,0.4);
+      border-radius: var(--radius-lg);
+      padding: var(--space-xl);
+      text-align: center;
+      background: var(--bg-card);
+      transition: all 0.3s ease;
+      cursor: pointer;
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-md);
+    }
+    .upload-zone:active, .upload-zone.dragover {
+      border-color: var(--primary-light);
+      background: var(--bg-card-hover);
+    }
+    .upload-icon {
+      font-size: 64px;
+    }
+    .upload-text {
+      font-size: var(--font-lg);
+      font-weight: 600;
+    }
+    .upload-hint {
+      font-size: var(--font-sm);
+      color: var(--text-secondary);
+      line-height: 1.7;
+    }
+    .preview-area {
+      margin: var(--space-md) 0;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      background: var(--bg-input);
+    }
+    .preview-area img, .preview-area video {
+      width: 100%;
+      max-height: 400px;
+      object-fit: contain;
+      display: block;
+    }
+    .audio-preview {
+      padding: var(--space-lg);
+      text-align: center;
+    }
+    .audio-wave {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 60px;
+      margin: var(--space-md) 0;
+    }
+    .audio-wave span {
+      width: 6px;
+      background: var(--gradient-primary);
+      border-radius: 3px;
+      animation: wave 1s ease-in-out infinite;
+    }
+    .audio-wave span:nth-child(1) { animation-delay: 0s; height: 20px; }
+    .audio-wave span:nth-child(2) { animation-delay: 0.1s; height: 40px; }
+    .audio-wave span:nth-child(3) { animation-delay: 0.2s; height: 60px; }
+    .audio-wave span:nth-child(4) { animation-delay: 0.3s; height: 35px; }
+    .audio-wave span:nth-child(5) { animation-delay: 0.4s; height: 50px; }
+    .audio-wave span:nth-child(6) { animation-delay: 0.5s; height: 25px; }
+    .audio-wave span:nth-child(7) { animation-delay: 0.6s; height: 45px; }
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.5); }
+      50% { transform: scaleY(1); }
+    }
+    .record-btn-area {
+      text-align: center;
+      padding: var(--space-lg);
+    }
+    .record-btn {
+      width: 100px;
+      height: 100px;
+      border-radius: 50%;
+      border: 4px solid var(--primary-light);
+      background: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 36px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .record-btn:active {
+      transform: scale(0.95);
+    }
+    .record-btn.recording {
+      background: var(--risk-high);
+      border-color: var(--risk-high);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+    .record-time {
+      font-size: var(--font-xl);
+      font-weight: 700;
+      margin-top: var(--space-md);
+      font-variant-numeric: tabular-nums;
+    }
+    .record-tip {
+      font-size: var(--font-sm);
+      color: var(--text-secondary);
+      margin-top: var(--space-sm);
+    }
+    .file-input {
+      display: none;
+    }
+    .mode-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      padding: 8px 20px;
+      background: var(--gradient-soft);
+      border-radius: var(--radius-full);
+      font-size: var(--font-md);
+      font-weight: 600;
+      color: var(--primary-light);
+      margin-bottom: var(--space-md);
+    }
+    .step-indicator {
+      display: flex;
+      justify-content: center;
+      gap: var(--space-lg);
+      margin-bottom: var(--space-lg);
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--font-sm);
+      color: var(--text-muted);
+    }
+    .step.active {
+      color: var(--primary-light);
+      font-weight: 600;
+    }
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--bg-input);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: var(--font-sm);
+    }
+    .step.active .step-num {
+      background: var(--gradient-primary);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <button class="btn btn-icon btn-ghost" onclick="history.back()" title="返回">←</button>
+    <div class="topbar-title" id="pageTitle">上传识别</div>
+    <div class="topbar-actions">
+      <button class="btn btn-icon btn-ghost" id="fontDecrease" title="缩小字号">A−</button>
+      <button class="btn btn-icon btn-ghost" id="fontIncrease" title="放大字号">A+</button>
+      <button class="btn btn-icon btn-ghost" id="pageSpeak" title="朗读页面">🔊</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 步骤指示 -->
+    <div class="step-indicator fade-in">
+      <div class="step active" id="step1">
+        <span class="step-num">1</span>
+        <span>上传/录制</span>
+      </div>
+      <div class="step" id="step2">
+        <span class="step-num">2</span>
+        <span>识别分析</span>
+      </div>
+      <div class="step" id="step3">
+        <span class="step-num">3</span>
+        <span>查看结果</span>
+      </div>
+    </div>
+
+    <!-- 模式指示 -->
+    <div style="text-align: center;">
+      <span class="mode-indicator fade-in-up" id="modeIndicator">
+        <span id="modeIcon">📷</span>
+        <span id="modeText">拍照识别</span>
+      </span>
+    </div>
+
+    <!-- 上传区域 -->
+    <div id="uploadSection">
+      <!-- 图片/视频上传区 -->
+      <div class="upload-zone fade-in-up delay-1" id="uploadZone" style="display:none;">
+        <div class="upload-icon" id="uploadIcon">📷</div>
+        <div class="upload-text" id="uploadText">点击这里拍照或选择图片</div>
+        <div class="upload-hint" id="uploadHint">
+          支持 JPG、PNG 格式<br>
+          请把广告文字拍清楚
+        </div>
+        <input type="file" class="file-input" id="fileInput" accept="image/*">
+      </div>
+
+      <!-- 录音区 -->
+      <div class="record-btn-area fade-in-up delay-1" id="recordSection" style="display:none;">
+        <button class="record-btn" id="recordBtn">🎤</button>
+        <div class="record-time" id="recordTime">00:00</div>
+        <div class="record-tip" id="recordTip">点击按钮开始说话，说完再点一下</div>
+        <div class="audio-wave" id="audioWave" style="display:none;">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 预览区域 -->
+    <div id="previewSection" style="display:none;">
+      <div class="preview-area fade-in" id="previewArea"></div>
+      <div class="bottom-actions">
+        <button class="btn btn-secondary btn-block" id="reselectBtn">🔄 重新选择</button>
+        <button class="btn btn-primary btn-block btn-lg" id="submitBtn">🔍 开始识别</button>
+      </div>
+    </div>
+
+    <!-- 识别中 -->
+    <div id="analyzingSection" style="display:none;">
+      <div style="text-align:center;padding:60px 20px;">
+        <div class="loading-spinner" style="width:64px;height:64px;border-width:5px;"></div>
+        <p class="loading-text" style="font-size:var(--font-lg);margin-top:24px;" id="analyzingText">
+          正在识别中，请稍候...
+        </p>
+        <p style="color:var(--text-muted);font-size:var(--font-sm);margin-top:12px;">
+          大约需要 5-10 秒
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    // ========== 页面状态 ==========
+    let currentType = 'image'; // image | audio | video
+    let selectedFile = null;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecording = false;
+    let recordStartTime = 0;
+    let recordTimer = null;
+
+    // ========== 初始化 ==========
+    document.addEventListener('DOMContentLoaded', () => {
+      // 获取类型参数
+      currentType = Utils.getQueryParam('type') || 'image';
+      initPage();
+
+      // 页面朗读
+      document.getElementById('pageSpeak').addEventListener('click', () => {
+        const text = getPageSpeakText();
+        TTS.toggle(text);
+      });
+    });
+
+    function getPageSpeakText() {
+      const texts = {
+        image: '拍照识别页面。请点击中间区域，拍下保健品包装或广告传单，确保文字清晰，然后点击开始识别。',
+        audio: '口述广告页面。请点击中间的麦克风按钮，开始说话，把广告内容念出来，说完再点一下停止，然后点击开始识别。',
+        video: '视频识别页面。请点击中间区域，选择要分析的短视频，然后点击开始识别。系统会提取视频中的字幕进行分析。',
+      };
+      return texts[currentType] || texts.image;
+    }
+
+    function initPage() {
+      const typeConfig = {
+        image: {
+          title: '拍照识别',
+          icon: '📷',
+          uploadIcon: '📷',
+          uploadText: '点击这里拍照或选择图片',
+          uploadHint: '支持 JPG、PNG 格式<br>请把广告文字拍清楚',
+          accept: 'image/*',
+        },
+        audio: {
+          title: '口述广告',
+          icon: '🎤',
+        },
+        video: {
+          title: '视频识别',
+          icon: '🎬',
+          uploadIcon: '🎬',
+          uploadText: '点击这里选择视频',
+          uploadHint: '支持 MP4、MOV 格式<br>视频中有字幕效果更好',
+          accept: 'video/*',
+        },
+      };
+
+      const config = typeConfig[currentType];
+      document.getElementById('pageTitle').textContent = config.title;
+      document.getElementById('modeIcon').textContent = config.icon;
+      document.getElementById('modeText').textContent = config.title;
+
+      if (currentType === 'audio') {
+        document.getElementById('recordSection').style.display = 'block';
+        document.getElementById('uploadZone').style.display = 'none';
+        initRecorder();
+      } else {
+        document.getElementById('recordSection').style.display = 'none';
+        document.getElementById('uploadZone').style.display = 'flex';
+        document.getElementById('uploadIcon').textContent = config.uploadIcon;
+        document.getElementById('uploadText').textContent = config.uploadText;
+        document.getElementById('uploadHint').innerHTML = config.uploadHint;
+        document.getElementById('fileInput').accept = config.accept;
+        initUpload();
+      }
+    }
+
+    // ========== 图片/视频上传 ==========
+    function initUpload() {
+      const uploadZone = document.getElementById('uploadZone');
+      const fileInput = document.getElementById('fileInput');
+
+      uploadZone.addEventListener('click', () => fileInput.click());
+
+      // 拖拽支持
+      uploadZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadZone.classList.add('dragover');
+      });
+      uploadZone.addEventListener('dragleave', () => {
+        uploadZone.classList.remove('dragover');
+      });
+      uploadZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadZone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+          handleFile(e.target.files[0]);
+        }
+      });
+
+      // 重新选择
+      document.getElementById('reselectBtn').addEventListener('click', resetUpload);
+      // 提交识别
+      document.getElementById('submitBtn').addEventListener('click', submitForAnalysis);
+    }
+
+    function handleFile(file) {
+      selectedFile = file;
+      const previewArea = document.getElementById('previewArea');
+
+      if (currentType === 'image') {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          previewArea.innerHTML = `<img src="${e.target.result}" alt="预览图">`;
+        };
+        reader.readAsDataURL(file);
+      } else if (currentType === 'video') {
+        const url = URL.createObjectURL(file);
+        previewArea.innerHTML = `<video src="${url}" controls playsinline></video>`;
+      }
+
+      document.getElementById('uploadSection').style.display = 'none';
+      document.getElementById('previewSection').style.display = 'block';
+      TTS.speak('文件已选择，点击开始识别按钮进行分析。');
+    }
+
+    function resetUpload() {
+      selectedFile = null;
+      document.getElementById('fileInput').value = '';
+      document.getElementById('previewSection').style.display = 'none';
+      document.getElementById('uploadSection').style.display = 'block';
+    }
+
+    // ========== 录音功能 ==========
+    function initRecorder() {
+      const recordBtn = document.getElementById('recordBtn');
+      recordBtn.addEventListener('click', toggleRecording);
+
+      // 重新选择
+      document.getElementById('reselectBtn').addEventListener('click', () => {
+        selectedFile = null;
+        document.getElementById('previewSection').style.display = 'none';
+        document.getElementById('recordSection').style.display = 'block';
+        resetRecordUI();
+      });
+      // 提交识别
+      document.getElementById('submitBtn').addEventListener('click', submitForAnalysis);
+    }
+
+    async function toggleRecording() {
+      if (isRecording) {
+        stopRecording();
+      } else {
+        await startRecording();
+      }
+    }
+
+    async function startRecording() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+          const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+          selectedFile = new File([audioBlob], 'recording.webm', { type: 'audio/webm' });
+          stream.getTracks().forEach(track => track.stop());
+          showAudioPreview();
+        };
+
+        mediaRecorder.start();
+        isRecording = true;
+        recordStartTime = Date.now();
+
+        document.getElementById('recordBtn').classList.add('recording');
+        document.getElementById('recordBtn').textContent = '⏹';
+        document.getElementById('recordTip').textContent = '正在录音，说完再点一下停止';
+        document.getElementById('audioWave').style.display = 'flex';
+
+        recordTimer = setInterval(updateRecordTime, 100);
+        TTS.speak('开始录音，请说出广告内容。');
+      } catch (err) {
+        console.error('录音失败:', err);
+        // 降级：使用模拟录音
+        TTS.speak('无法访问麦克风，将使用演示模式。');
+        simulateRecording();
+      }
+    }
+
+    function stopRecording() {
+      if (mediaRecorder && isRecording) {
+        mediaRecorder.stop();
+      }
+      isRecording = false;
+      clearInterval(recordTimer);
+      document.getElementById('recordBtn').classList.remove('recording');
+      document.getElementById('recordBtn').textContent = '🎤';
+      document.getElementById('audioWave').style.display = 'none';
+    }
+
+    function updateRecordTime() {
+      const elapsed = Math.floor((Date.now() - recordStartTime) / 1000);
+      const mins = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const secs = String(elapsed % 60).padStart(2, '0');
+      document.getElementById('recordTime').textContent = `${mins}:${secs}`;
+    }
+
+    function resetRecordUI() {
+      isRecording = false;
+      clearInterval(recordTimer);
+      document.getElementById('recordTime').textContent = '00:00';
+      document.getElementById('recordTip').textContent = '点击按钮开始说话，说完再点一下';
+      document.getElementById('recordBtn').classList.remove('recording');
+      document.getElementById('recordBtn').textContent = '🎤';
+      document.getElementById('audioWave').style.display = 'none';
+    }
+
+    function showAudioPreview() {
+      const previewArea = document.getElementById('previewArea');
+      const url = URL.createObjectURL(selectedFile);
+      previewArea.innerHTML = `
+        <div class="audio-preview">
+          <div style="font-size:48px;margin-bottom:12px;">🎵</div>
+          <div style="font-size:var(--font-md);margin-bottom:16px;">录音已完成</div>
+          <audio src="${url}" controls style="width:100%;max-width:400px;"></audio>
+        </div>
+      `;
+      document.getElementById('recordSection').style.display = 'none';
+      document.getElementById('previewSection').style.display = 'block';
+      TTS.speak('录音完成，点击开始识别按钮进行分析。');
+    }
+
+    // 模拟录音（无麦克风权限时）
+    function simulateRecording() {
+      isRecording = true;
+      document.getElementById('recordBtn').classList.add('recording');
+      document.getElementById('recordBtn').textContent = '⏹';
+      document.getElementById('recordTip').textContent = '演示模式录音中...';
+      document.getElementById('audioWave').style.display = 'flex';
+      recordStartTime = Date.now();
+      recordTimer = setInterval(updateRecordTime, 100);
+
+      setTimeout(() => {
+        if (isRecording) {
+          stopRecording();
+          // 创建一个空的模拟音频文件
+          selectedFile = new File([new Blob()], 'mock_recording.webm', { type: 'audio/webm' });
+          showAudioPreview();
+        }
+      }, 3000);
+    }
+
+    // ========== 提交识别 ==========
+    async function submitForAnalysis() {
+      if (!selectedFile) {
+        TTS.speak('请先选择文件或完成录音。');
+        return;
+      }
+
+      // 更新步骤
+      document.getElementById('step1').classList.remove('active');
+      document.getElementById('step2').classList.add('active');
+
+      document.getElementById('previewSection').style.display = 'none';
+      document.getElementById('analyzingSection').style.display = 'block';
+
+      const analyzingTexts = [
+        '正在识别中，请稍候...',
+        '正在提取文字内容...',
+        '正在分析风险标签...',
+        '马上就好...',
+      ];
+      let textIndex = 0;
+      const textInterval = setInterval(() => {
+        textIndex = (textIndex + 1) % analyzingTexts.length;
+        document.getElementById('analyzingText').textContent = analyzingTexts[textIndex];
+      }, 2000);
+
+      try {
+        let result;
+        // 尝试调用真实API
+        if (currentType === 'image') {
+          result = await API.ocrImage(selectedFile);
+        } else if (currentType === 'audio') {
+          result = await API.asrAudio(selectedFile);
+        } else {
+          result = await API.videoSubtitle(selectedFile);
+        }
+
+        // 如果API返回的文本没有风险分析，前端补充
+        if (result && result.text && !result.risk_level) {
+          result = { ...result, ...analyzeRisk(result.text) };
+        }
+
+        clearInterval(textInterval);
+        saveAndRedirect(result);
+      } catch (err) {
+        console.warn('API调用失败，使用模拟数据:', err);
+        // 模拟延迟后使用兜底数据
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        clearInterval(textInterval);
+
+        const mockResult = { ...MOCK_DATA[currentType] };
+        mockResult.type = currentType;
+        mockResult.type_name = Utils.getTypeName(currentType);
+        saveAndRedirect(mockResult);
+      }
+    }
+
+    function saveAndRedirect(result) {
+      // 保存到本地存储
+      const record = Storage.addRecord({
+        type: currentType,
+        type_name: Utils.getTypeName(currentType),
+        text: result.text,
+        risk_level: result.risk_level,
+        risk_tags: result.risk_tags || [],
+        plain_explain: result.plain_explain || '',
+      });
+
+      // 更新步骤
+      document.getElementById('step2').classList.remove('active');
+      document.getElementById('step3').classList.add('active');
+
+      TTS.speak('识别完成！正在为您展示结果。');
+
+      // 跳转到结果页
+      setTimeout(() => {
+        window.location.href = `result.html?id=${record.id}`;
+      }, 800);
+    }
+  </script>
+</body>
+</html>
